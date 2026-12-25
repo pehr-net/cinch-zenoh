@@ -1,0 +1,198 @@
+{
+ "date": "2026-12-25T06:35:25-0600",
+ "port_commit": "1742750ae",
+ "machine": "cinchb",
+ "opt": 2,
+ "compiler": {
+  "name": "Cinch Stage 3",
+  "upstream_rev": "dd48b48474aad47897522d8d913bd199ddaefb62",
+  "upstream_date": "2026-12-24",
+  "patches": [],
+  "tree_diff_sha256": null,
+  "stage3_sha256": "34daddd195625ed613a2c95cbb310ffd1e82a20e470bc2080ffb42f0abe835b3",
+  "driver_sha256": "dab820ae9922a55e4379c0da7065dc1acdbc0624f1ecfbd74b5f62556c5c4d03",
+  "driver_key": "209eba4a4ccb12fb",
+  "target": "x86_64-pc-linux-gnu",
+  "llvm": "Ubuntu clang version 21.1.8 (6ubuntu1)",
+  "os": "Ubuntu 26.04.1 LTS"
+ },
+ "claims": {
+  "effects/pure-core": {
+   "claim": "no export of zenoh/access, message, state, varint, read and write has an effect in its type, and the source of every module they reach, the standard library apart, holds no foreign import, no prim and no axiom. A store into a Bytes, the caller's included, shows in no type, so this says nothing of it",
+   "entry": "main.cinch",
+   "surface": [
+    "zenoh/access.cinch",
+    "zenoh/message.cinch",
+    "zenoh/state.cinch",
+    "zenoh/varint.cinch",
+    "zenoh/read.cinch",
+    "zenoh/write.cinch"
+   ],
+   "foreign": null,
+   "trusts": null,
+   "outcome": "proved",
+   "reasons": [],
+   "files": {
+    "main.cinch": "ff89e3633fe99af64d8ca686bfb3fdec32e4d489",
+    "proofs/false/effects-ambient/clock-read.cinch": "d42a3a489d4004ea08a1146efbf980e900effa30",
+    "proofs/false/effects-ambient/clock-read/varint.cinch": "8f5063fef960276d3dc1f2877de1a9ab0d5558df",
+    "tests/check.cinch": "9dc554cb465db9265983cc7e1078d9d23147df58",
+    "tests/session.cinch": "a6c3953a970f62bdc5ec205ea10b61f1aebfeabb",
+    "zenoh/access.cinch": "e52a71e2412b0fca34638f719f88f0aa3d82a2eb",
+    "zenoh/message.cinch": "7bef877379555bd14bde12916ad814531635d22d",
+    "zenoh/read.cinch": "6c1d0bbfad3541c3d4538257f4748a703790e89b",
+    "zenoh/state.cinch": "a52588de6afb62070f73a30aebddc42e69726136",
+    "zenoh/varint.cinch": "a11a52b21658ff499c542d55460beec275f98a3a",
+    "zenoh/write.cinch": "ad5917b469c63401f44d0c6a5262e92848d93a9c"
+   },
+   "false": {
+    "proofs/false/effects-ambient/clock-read.cinch": "refused"
+   }
+  },
+  "effects/capability-only": {
+   "claim": "no export of zenoh/access, message, state, varint, read and write does input or output, so none reaches a network, file, clock, environment or random source: the source of every module they reach, the standard library apart, holds no foreign import, no prim and no axiom",
+   "entry": "main.cinch",
+   "surface": [
+    "zenoh/access.cinch",
+    "zenoh/message.cinch",
+    "zenoh/state.cinch",
+    "zenoh/varint.cinch",
+    "zenoh/read.cinch",
+    "zenoh/write.cinch"
+   ],
+   "foreign": null,
+   "trusts": null,
+   "outcome": "proved",
+   "reasons": [],
+   "files": {
+    "main.cinch": "ff89e3633fe99af64d8ca686bfb3fdec32e4d489",
+    "proofs/false/effects-ambient/clock-read.cinch": "d42a3a489d4004ea08a1146efbf980e900effa30",
+    "proofs/false/effects-ambient/clock-read/varint.cinch": "8f5063fef960276d3dc1f2877de1a9ab0d5558df",
+    "tests/check.cinch": "9dc554cb465db9265983cc7e1078d9d23147df58",
+    "tests/session.cinch": "a6c3953a970f62bdc5ec205ea10b61f1aebfeabb",
+    "zenoh/access.cinch": "e52a71e2412b0fca34638f719f88f0aa3d82a2eb",
+    "zenoh/message.cinch": "7bef877379555bd14bde12916ad814531635d22d",
+    "zenoh/read.cinch": "6c1d0bbfad3541c3d4538257f4748a703790e89b",
+    "zenoh/state.cinch": "a52588de6afb62070f73a30aebddc42e69726136",
+    "zenoh/varint.cinch": "a11a52b21658ff499c542d55460beec275f98a3a",
+    "zenoh/write.cinch": "ad5917b469c63401f44d0c6a5262e92848d93a9c"
+   },
+   "false": {
+    "proofs/false/effects-ambient/clock-read.cinch": "refused"
+   }
+  },
+  "effects/foreign-listed": {
+   "claim": "zenoh/access, message, state, varint, read and write reach no C symbol, by a foreign import or from a prim; what the standard library calls is the compiler's",
+   "entry": "main.cinch",
+   "surface": [
+    "zenoh/access.cinch",
+    "zenoh/message.cinch",
+    "zenoh/state.cinch",
+    "zenoh/varint.cinch",
+    "zenoh/read.cinch",
+    "zenoh/write.cinch"
+   ],
+   "foreign": [],
+   "trusts": null,
+   "outcome": "proved",
+   "reasons": [],
+   "files": {
+    "main.cinch": "ff89e3633fe99af64d8ca686bfb3fdec32e4d489",
+    "proofs/false/effects-foreign/libc-uses.cinch": "5faa65b1eeb8a2981ea596f3e436b48c21999630",
+    "proofs/false/effects-foreign/libc-uses/access.cinch": "476d54fd51b93dfec0645121052dd5dc3b101745",
+    "tests/check.cinch": "9dc554cb465db9265983cc7e1078d9d23147df58",
+    "tests/session.cinch": "a6c3953a970f62bdc5ec205ea10b61f1aebfeabb",
+    "zenoh/access.cinch": "e52a71e2412b0fca34638f719f88f0aa3d82a2eb",
+    "zenoh/message.cinch": "7bef877379555bd14bde12916ad814531635d22d",
+    "zenoh/read.cinch": "6c1d0bbfad3541c3d4538257f4748a703790e89b",
+    "zenoh/state.cinch": "a52588de6afb62070f73a30aebddc42e69726136",
+    "zenoh/varint.cinch": "a11a52b21658ff499c542d55460beec275f98a3a",
+    "zenoh/write.cinch": "ad5917b469c63401f44d0c6a5262e92848d93a9c"
+   },
+   "false": {
+    "proofs/false/effects-foreign/libc-uses.cinch": "refused"
+   }
+  },
+  "parser/bounds": {
+   "claim": "every byte read, stored and copied in zenoh/access, message, state, varint, read and write is in bounds, on any bytes, positions and lengths whatever, a Span made by the caller included: each goes through a test that discharges the data/bytes preconditions",
+   "check": "proofs/parser-check.cinch",
+   "built": true,
+   "obligations": null,
+   "files": {
+    "proofs/false/parser-bounds/byte-read.cinch": "009e20ffe0424107da15a61da3d078f2996fbe0a",
+    "proofs/false/parser-bounds/state-write.cinch": "116d2f131cb7e831aa6b5292f965058a73e32c14",
+    "proofs/parser-check.cinch": "4464c80b53af2a4237eee025a29ea3991c8bcb54",
+    "zenoh/access.cinch": "e52a71e2412b0fca34638f719f88f0aa3d82a2eb",
+    "zenoh/message.cinch": "7bef877379555bd14bde12916ad814531635d22d",
+    "zenoh/read.cinch": "6c1d0bbfad3541c3d4538257f4748a703790e89b",
+    "zenoh/state.cinch": "a52588de6afb62070f73a30aebddc42e69726136",
+    "zenoh/varint.cinch": "a11a52b21658ff499c542d55460beec275f98a3a",
+    "zenoh/write.cinch": "ad5917b469c63401f44d0c6a5262e92848d93a9c"
+   },
+   "false": {
+    "proofs/false/parser-bounds/byte-read.cinch": "refused",
+    "proofs/false/parser-bounds/state-write.cinch": "refused"
+   },
+   "assumed": []
+  },
+  "parser/no-fault": {
+   "claim": "no trap is reachable from any input in zenoh/access, message, state, varint, read and write: every nat/from-i64 carries its 0 <= x evidence, nothing divides, and every shift and sum is a total wrapping form; running out of memory or stack is outside the claim",
+   "check": "proofs/parser-check.cinch",
+   "built": true,
+   "obligations": null,
+   "files": {
+    "proofs/false/parser-no-fault/length-to-nat.cinch": "4543d4102d780807a83fb762e4811d242c8688c4",
+    "proofs/parser-check.cinch": "4464c80b53af2a4237eee025a29ea3991c8bcb54",
+    "zenoh/access.cinch": "e52a71e2412b0fca34638f719f88f0aa3d82a2eb",
+    "zenoh/message.cinch": "7bef877379555bd14bde12916ad814531635d22d",
+    "zenoh/read.cinch": "6c1d0bbfad3541c3d4538257f4748a703790e89b",
+    "zenoh/state.cinch": "a52588de6afb62070f73a30aebddc42e69726136",
+    "zenoh/varint.cinch": "a11a52b21658ff499c542d55460beec275f98a3a",
+    "zenoh/write.cinch": "ad5917b469c63401f44d0c6a5262e92848d93a9c"
+   },
+   "false": {
+    "proofs/false/parser-no-fault/length-to-nat.cinch": "refused"
+   },
+   "assumed": []
+  },
+  "parser/terminates": {
+   "claim": "every loop and recursion in zenoh/access, message, state, varint, read and write ends on every input, by a measure the checker proves: messages or extensions that may still follow, bytes left in an integer or an identifier, or the rest of a list",
+   "check": "proofs/parser-check.cinch",
+   "built": true,
+   "obligations": null,
+   "files": {
+    "proofs/false/parser-terminates/extension-fuel.cinch": "073c33487ca7c4d9a51ecf0b598d4b8a4e4eb83a",
+    "proofs/false/parser-terminates/integer-bytes.cinch": "a398e5644ff25cea324c80cdbbc9362b954eea38",
+    "proofs/parser-check.cinch": "4464c80b53af2a4237eee025a29ea3991c8bcb54",
+    "zenoh/access.cinch": "e52a71e2412b0fca34638f719f88f0aa3d82a2eb",
+    "zenoh/message.cinch": "7bef877379555bd14bde12916ad814531635d22d",
+    "zenoh/read.cinch": "6c1d0bbfad3541c3d4538257f4748a703790e89b",
+    "zenoh/state.cinch": "a52588de6afb62070f73a30aebddc42e69726136",
+    "zenoh/varint.cinch": "a11a52b21658ff499c542d55460beec275f98a3a",
+    "zenoh/write.cinch": "ad5917b469c63401f44d0c6a5262e92848d93a9c"
+   },
+   "false": {
+    "proofs/false/parser-terminates/extension-fuel.cinch": "refused",
+    "proofs/false/parser-terminates/integer-bytes.cinch": "refused"
+   },
+   "assumed": []
+  },
+  "parser/round-trip": {
+   "claim": "an integer written reads back as itself: every length from 1 to 9 bytes, over all 64-bit numbers, by lemmas over varint's own functions; no lemma is assumed",
+   "check": "proofs/round-trip-check.cinch",
+   "built": true,
+   "obligations": null,
+   "files": {
+    "proofs/false/parser-round-trip/ninth-byte-seven-bits.cinch": "d6fd1463aeef184545e56d85fa07575788d9feec",
+    "proofs/false/parser-round-trip/signed-shift.cinch": "5af73815ade735acd90af43c096424e1aba9e24a",
+    "proofs/round-trip-check.cinch": "60269396c9f9f6ca36c2aacd133e71394b01ea3e",
+    "zenoh/varint.cinch": "a11a52b21658ff499c542d55460beec275f98a3a"
+   },
+   "false": {
+    "proofs/false/parser-round-trip/ninth-byte-seven-bits.cinch": "refused",
+    "proofs/false/parser-round-trip/signed-shift.cinch": "refused"
+   },
+   "assumed": []
+  }
+ }
+}
