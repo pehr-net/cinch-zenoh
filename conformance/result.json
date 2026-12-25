@@ -1,25 +1,45 @@
 {
- "suite": "zenoh-codec 1.10.2, Zenoh's own reader and writer, over fixed and random batches",
- "passed": 240034,
- "total": 240034,
+ "suite": "two implementations read what this library reads and writes: zenoh-codec 1.10.2 (Rust) and zenoh-pico 1.10.2 (C)",
+ "passed": 318133,
+ "total": 318133,
  "date": "2026-12-25",
- "port_commit": "4a192cf06",
+ "port_commit": "4f32059c0",
  "sections": {
-  "accepted": {
-   "passed": 32070,
-   "total": 32070
+  "zenoh-codec, accepted": {
+   "passed": 31969,
+   "total": 31969
   },
-  "accepted, too long to write": {
+  "zenoh-codec, accepted, too long to write": {
    "passed": 5,
    "total": 5
   },
-  "not read here": {
-   "passed": 65875,
-   "total": 65875
+  "zenoh-codec, not read here": {
+   "skipped": 65865
   },
-  "refused": {
-   "passed": 142084,
-   "total": 142084
+  "zenoh-codec, refused": {
+   "passed": 142195,
+   "total": 142195
+  },
+  "zenoh-pico, accepted": {
+   "passed": 31446,
+   "total": 31446
+  },
+  "zenoh-pico, accepted, too long to write": {
+   "passed": 5,
+   "total": 5
+  },
+  "zenoh-pico, refused": {
+   "passed": 112513,
+   "total": 112513
+  },
+  "zenoh-pico, not read here": {
+   "skipped": 57877
+  },
+  "zenoh-pico, extensions after a Close, which zenoh-pico does not read": {
+   "skipped": 25703
+  },
+  "zenoh-pico, taken by zenoh-pico and refused here": {
+   "skipped": 12490
   }
  }
 }
