@@ -1,0 +1,34 @@
+# cinch-zenoh as a Cinch package: Cinch's own manifest (schema 2). The version is the
+# repository's one number: a release moves it here and nowhere else.
+#
+# `modules` names the library only; the tests and proofs stay out of a dependent's build.
+schema = 2
+name = "pehr-net/cinch-zenoh"
+version = "0.1.0"
+description = "Zenoh's session messages in Cinch: read, checked and written, without networking"
+license = "Apache-2.0"
+license-file = "LICENSE"
+modules = [
+  { path = "zenoh/message.cinch" },
+  { path = "zenoh/read.cinch" },
+  { path = "zenoh/write.cinch" },
+]
+
+# What the kit's `package` step reads for the wheel and the crate (cinch-bindings'
+# project/README.md, "Publishing to PyPI and crates.io"). Cinch's tools ignore this table.
+[publish]
+readme = "docs/package-readme.md"
+notices = ["NOTICE"]
+authors = ["Pehr Anderson"]
+# crates.io takes at most five keywords; PyPI takes them all.
+keywords = ["zenoh", "validation", "protocol", "parser", "cinch"]
+categories = ["encoding", "parser-implementations"]
+# PyPI's trove classifiers, licence ones excepted: the licence is an SPDX expression.
+classifiers = [
+  "Development Status :: 2 - Pre-Alpha",
+  "Intended Audience :: Developers",
+  "Operating System :: POSIX :: Linux",
+  "Programming Language :: Python :: 3",
+  "Topic :: Software Development :: Libraries",
+]
+requires-python = ">=3.9"
