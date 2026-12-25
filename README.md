@@ -11,10 +11,12 @@ project. Where this library misreads a message, the bug is ours.
 ## Status
 
 As of 2026-12-25 the reader and the writer build with Stage 3, Cinch's self-hosted compiler, and pass their
-67 tests. **Nothing is proved yet, and it has not been compared with another implementation.** The claims,
-with the false programs that must be refused, and the functions for Rust and Python are written and have
-not been run; the comparison is not written. The tests' bytes were worked out by hand from upstream's
-source, so a misreading of it could be in both. Do not depend on this library yet.
+67 tests. Built as packages, they give the same right answers from Rust and Python in 57 cases, and 16 MiB
+in one call does not end a caller's process whose stack is 2 MiB. **Nothing is proved yet, and it has not
+been compared with another implementation.** The claims, with the false programs that must be refused, are
+written and have not been run; the comparison is not written. The bytes in the tests and the cases were
+worked out by hand from upstream's source, so a misreading of it could be in both. Do not depend on this
+library yet.
 
 ## Scope
 
