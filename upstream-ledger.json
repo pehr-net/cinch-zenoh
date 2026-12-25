@@ -1,0 +1,16 @@
+{
+ "upstreams": {
+  "zenoh": {
+   "since": "cc839802639e3b7ebea50990f7a819fe8990b0fe",
+   "pin_checked": "cc839802639e3b7ebea50990f7a819fe8990b0fe",
+   "commits": [],
+   "at_pin": []
+  },
+  "zenoh-pico": {
+   "since": "6a881c21dad1f778d0529eb9f297bea339016526",
+   "pin_checked": "6a881c21dad1f778d0529eb9f297bea339016526",
+   "commits": [],
+   "at_pin": []
+  }
+ }
+}

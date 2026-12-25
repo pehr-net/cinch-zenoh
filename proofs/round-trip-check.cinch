@@ -1,0 +1,117 @@
+-- | The check of cinch-zenoh's parser/round-trip (port.json "proofs"), stated over the functions
+-- zenoh/varint's own loops call for each byte: an integer of any length, 1 to 9 bytes, reads
+-- back as the number written. Building it discharges every lemma below or fails. That the loops
+-- take these steps in order, that a byte stored is the byte loaded, and whole messages, are
+-- tested (tests/session.cinch). cinch-protobuf's proofs/round-trip-check, its pattern copied.
+-- Run, it writes and reads one integer and exits 0 when it comes back.
+
+import data/bytes as bytes
+import data/bytes-builder as bytes-builder
+import data/core
+import zenoh/state (state-new)
+import zenoh/varint (low-bits, more, next, put-zint, read-zint, whole-byte)
+
+-- | What is left of `v` after one byte; `restN`, after N.
+rest1: I64 -> I64
+rest1 v = next v
+
+rest2: I64 -> I64
+rest2 v = rest1 (rest1 v)
+
+rest3: I64 -> I64
+rest3 v = rest1 (rest2 v)
+
+rest4: I64 -> I64
+rest4 v = rest1 (rest3 v)
+
+rest5: I64 -> I64
+rest5 v = rest1 (rest4 v)
+
+rest6: I64 -> I64
+rest6 v = rest1 (rest5 v)
+
+rest7: I64 -> I64
+rest7 v = rest1 (rest6 v)
+
+rest8: I64 -> I64
+rest8 v = rest1 (rest7 v)
+
+-- | `takeN`: what the reader holds after N bytes that each say another follows, or the last.
+take1: I64 -> I64
+take1 a = low-bits 0 a 0
+
+take2: I64 -> I64 -> I64
+take2 a b = low-bits (take1 a) b 7
+
+take3: I64 -> I64 -> I64 -> I64
+take3 a b c = low-bits (take2 a b) c 14
+
+take4: I64 -> I64 -> I64 -> I64 -> I64
+take4 a b c d = low-bits (take3 a b c) d 21
+
+take5: I64 -> I64 -> I64 -> I64 -> I64 -> I64
+take5 a b c d e = low-bits (take4 a b c d) e 28
+
+take6: I64 -> I64 -> I64 -> I64 -> I64 -> I64 -> I64
+take6 a b c d e f = low-bits (take5 a b c d e) f 35
+
+take7: I64 -> I64 -> I64 -> I64 -> I64 -> I64 -> I64 -> I64
+take7 a b c d e f g = low-bits (take6 a b c d e f) g 42
+
+take8: I64 -> I64 -> I64 -> I64 -> I64 -> I64 -> I64 -> I64 -> I64
+take8 a b c d e f g h = low-bits (take7 a b c d e f g) h 49
+
+-- | The ninth byte gives all its bits.
+take9: I64 -> I64 -> I64 -> I64 -> I64 -> I64 -> I64 -> I64 -> I64 -> I64
+take9 a b c d e f g h i = whole-byte (take8 a b c d e f g h) i 56
+
+-- | A byte as it is stored and loaded.
+stored: I64 -> I64
+stored x = u8-to-i64 (wrapping-i64-to-u8 x)
+
+-- A byte with more to follow is one the reader goes on from, and survives being stored.
+proof more-goes-on: (v: I64) -> lt-i64 (more v) 128 == False
+more-goes-on v = by bv_decide
+
+proof more-is-a-byte: (v: I64) -> stored (more v) == more v
+more-is-a-byte v = by bv_decide
+
+proof last-is-a-byte: (v: I64) -> (lo: le-i64 0 v == True) -> (hi: lt-i64 v 128 == True) -> stored v == v
+last-is-a-byte v lo hi = by bv_decide
+
+-- One lemma per length, under the writer's own test to stop.
+proof zint1-back: (v: I64) -> (lo: le-i64 0 v == True) -> (hi: lt-i64 v 128 == True) -> take1 v == v
+zint1-back v lo hi = by bv_decide
+
+proof zint2-back: (v: I64) -> (lo: le-i64 0 (rest1 v) == True) -> (hi: lt-i64 (rest1 v) 128 == True) -> take2 (more v) (rest1 v) == v
+zint2-back v lo hi = by bv_decide
+
+proof zint3-back: (v: I64) -> (lo: le-i64 0 (rest2 v) == True) -> (hi: lt-i64 (rest2 v) 128 == True) -> take3 (more v) (more (rest1 v)) (rest2 v) == v
+zint3-back v lo hi = by bv_decide
+
+proof zint4-back: (v: I64) -> (lo: le-i64 0 (rest3 v) == True) -> (hi: lt-i64 (rest3 v) 128 == True) -> take4 (more v) (more (rest1 v)) (more (rest2 v)) (rest3 v) == v
+zint4-back v lo hi = by bv_decide
+
+proof zint5-back: (v: I64) -> (lo: le-i64 0 (rest4 v) == True) -> (hi: lt-i64 (rest4 v) 128 == True) -> take5 (more v) (more (rest1 v)) (more (rest2 v)) (more (rest3 v)) (rest4 v) == v
+zint5-back v lo hi = by bv_decide
+
+proof zint6-back: (v: I64) -> (lo: le-i64 0 (rest5 v) == True) -> (hi: lt-i64 (rest5 v) 128 == True) -> take6 (more v) (more (rest1 v)) (more (rest2 v)) (more (rest3 v)) (more (rest4 v)) (rest5 v) == v
+zint6-back v lo hi = by bv_decide
+
+proof zint7-back: (v: I64) -> (lo: le-i64 0 (rest6 v) == True) -> (hi: lt-i64 (rest6 v) 128 == True) -> take7 (more v) (more (rest1 v)) (more (rest2 v)) (more (rest3 v)) (more (rest4 v)) (more (rest5 v)) (rest6 v) == v
+zint7-back v lo hi = by bv_decide
+
+proof zint8-back: (v: I64) -> (lo: le-i64 0 (rest7 v) == True) -> (hi: lt-i64 (rest7 v) 128 == True) -> take8 (more v) (more (rest1 v)) (more (rest2 v)) (more (rest3 v)) (more (rest4 v)) (more (rest5 v)) (more (rest6 v)) (rest7 v) == v
+zint8-back v lo hi = by bv_decide
+
+-- After eight bytes what is left is one byte, whatever the number.
+proof ninth-is-a-byte: (v: I64) -> stored (rest8 v) == rest8 v
+ninth-is-a-byte v = by bv_decide
+
+proof zint9-back: (v: I64) -> take9 (more v) (more (rest1 v)) (more (rest2 v)) (more (rest3 v)) (more (rest4 v)) (more (rest5 v)) (more (rest6 v)) (more (rest7 v)) (rest8 v) == v
+zint9-back v = by bv_decide
+
+main: [IO] Int
+main =
+  let w = bytes-builder/finish (put-zint (-2) (bytes-builder/new ())) in
+  if eq-i64 (read-zint w (state-new w 0 (bytes/len-i64 w))) (-2) then 0 else 1

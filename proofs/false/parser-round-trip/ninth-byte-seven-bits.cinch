@@ -1,0 +1,11 @@
+-- | False round-trip: proofs/round-trip-check.cinch's `ninth-is-a-byte` as Protocol Buffers' varint
+-- would have it: the ninth byte says no other follows. It holds eight bits here, so it may.
+
+import data/core
+import zenoh/varint (next)
+
+proof ninth-is-last: (v: I64) -> lt-i64 (next (next (next (next (next (next (next (next v)))))))) 128 == True
+ninth-is-last v = by bv_decide
+
+main: [IO] Int
+main = if next 128 == 1 then 0 else 1

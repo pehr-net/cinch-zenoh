@@ -1,0 +1,29 @@
+-- | The test suite: every test module's outcomes, a line per failure and a count. Exit 0 when
+-- every test passed, 1 otherwise. Run it with `run.py test`. cinch-protobuf's main.cinch, its
+-- pattern copied.
+
+import data/core
+import data/list as list
+import data/option as option
+import data/string as string
+import tests/check
+import tests/session
+import zenoh/read
+import zenoh/write
+
+say: String -> [IO] Unit
+say s = ioWrite (string/to-bytes (string/concat s "\n"))
+
+report: List Outcome -> I64 -> I64 -> [IO] Int
+report os passed failed = case os of
+  Nil -> do
+    _ <- say (string/concat (i64-text passed) (string/concat " passed, " (string/concat (i64-text failed) " failed")))
+    if eq-i64 failed 0 then 0 else 1
+  Cons o rest -> case o.ofail of
+    None -> report rest (wrapping-add-i64 passed 1) failed
+    Some m -> do
+      _ <- say (string/concat "FAIL " (string/concat o.oname (string/concat ": " m)))
+      report rest passed (wrapping-add-i64 failed 1)
+
+main: [IO] Int
+main = report (session-tests ()) 0 0

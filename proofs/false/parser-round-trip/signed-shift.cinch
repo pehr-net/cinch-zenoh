@@ -1,0 +1,14 @@
+-- | False round-trip: zenoh/varint.cinch's `next` without its mask, so the sign comes down with
+-- the bits and what is left of a number of 2^63 or more never falls below 128.
+
+import data/core
+import zenoh/varint (low-bits, more)
+
+next: I64 -> I64
+next v = wrapping-shr-i64 v 7
+
+proof next-is-not-negative: (v: I64) -> le-i64 0 (next v) == True
+next-is-not-negative v = by bv_decide
+
+main: [IO] Int
+main = if low-bits (low-bits 0 (more 300) 0) (next 300) 7 == 300 then 0 else 1

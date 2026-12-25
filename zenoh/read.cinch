@@ -1,0 +1,154 @@
+-- | Reading Zenoh's session messages from bytes nobody has checked.
+--
+-- Upstream (upstream.json): zenoh 1.10.2 at cc8398026, commons/zenoh-codec/src/transport/
+-- (mod.rs, init.rs, open.rs, close.rs, keepalive.rs) and common/extension.rs, whose readers
+-- these follow; the length before a batch is io/zenoh-transport/src/unicast/link.rs's.
+--
+-- A pass reads its input once, forward, at the position zenoh/state holds; the first refusal
+-- stops it. A length read from the input is tested against the bytes left before anything is
+-- kept for it, no bytes are copied, and each extension and each message takes a byte at least,
+-- so what a pass keeps grows with the bytes there are and never with a number written in them.
+
+import data/bool as bool
+import data/bytes as bytes
+import data/core
+import data/list as list
+import data/machine (bit-and-i64)
+import data/result
+import zenoh/access
+import zenoh/message
+import zenoh/state
+import zenoh/varint
+
+export First (..), read-batch, read-message, stream-batch, batch-need
+
+-- | The span of the first batch of a stream: two bytes of length, little-endian, then that many
+-- bytes. `Truncated` when they are not all there yet, so a caller waits for more and asks again;
+-- the next batch starts where the span ends.
+stream-batch: Bytes -> I64 -> Result ZenohError Span
+stream-batch b from =
+  let c = state-new b from (wrapping-sub-i64 (bytes/len-i64 b) from) in
+  let n = take-le16 b c in
+  let s = take-span b c n in
+  if fine c then Ok s else Err (refusal c)
+
+-- | The bytes a stream must bring from `from` for its first batch to be whole: the length's two
+-- and the ones it counts, and just 2 until those two are there.
+batch-need: Bytes -> I64 -> I64
+batch-need b from = if held b from 2 then wrapping-add-i64 2 (load-le16 b from) else 2
+
+-- | Every message of the batch `s`, in order: they follow one another with nothing between.
+read-batch: Span -> Result ZenohError (List Message)
+read-batch s =
+  let c = state-new s.sbytes s.sfrom s.slen in
+  let _ = if fine c && left c == 0 then refuse c EmptyBatch else () in
+  let ms = messages s.sbytes c (nat-of s.slen) Nil in
+  if fine c then Ok (list/reverse ms) else Err (refusal c)
+
+-- | A message, and the span after it.
+data First = { fmessage: Message, frest: Span }
+
+-- | The first message of `s`.
+read-message: Span -> Result ZenohError First
+read-message s =
+  let c = state-new s.sbytes s.sfrom s.slen in
+  let m = message s.sbytes c in
+  if fine c then Ok (First { fmessage = m, frest = Span { sbytes = s.sbytes, sfrom = at c, slen = left c } }) else Err (refusal c)
+
+-- | The messages left, onto `acc`, last first; `k` counts them, at one byte or more each.
+#[decreases(k)]
+messages: Bytes -> Bytes -> Nat -> List Message -> List Message
+messages b c k acc =
+  if k == 0 || not (fine c) || left c == 0 then acc
+    else messages b c (k - 1) (Cons (message b c) acc)
+
+-- | The message at the position. Its first byte holds its number in bits 0 to 4 and three flags,
+-- the highest of which says extensions follow. What a refused pass gives is not to be used.
+message: Bytes -> Bytes -> Message
+message b c =
+  let h = take-u8 b c in
+  let kind = bit-and-i64 h 31 in
+  let flag5 = eq-i64 (bit-and-i64 h 32) 32 in
+  let flag6 = eq-i64 (bit-and-i64 h 64) 64 in
+  let flag7 = eq-i64 (bit-and-i64 h 128) 128 in
+  if not (fine c) then KeepAlive Nil
+    else if kind == 1 then InitMessage (read-init b c flag5 flag6 flag7)
+    else if kind == 2 then OpenMessage (read-open b c flag5 flag6 flag7)
+    else if kind == 3 then
+      let reason = take-u8 b c in
+      CloseMessage (Close { cwhole = flag5, creason = reason, cexts = extensions b c flag7 })
+    else if kind == 4 then KeepAlive (extensions b c flag7)
+    else if kind == 0 || (5 <= kind && kind <= 7) || 25 <= kind then let _ = refuse c NotCovered in KeepAlive Nil
+    else let _ = refuse c UnknownKind in KeepAlive Nil
+
+read-init: Bytes -> Bytes -> Bool -> Bool -> Bool -> Init
+read-init b c ack sized extended =
+  let version = take-u8 b c in
+  let f = take-u8 b c in
+  let role = bit-and-i64 f 3 in
+  let _ = if role == 3 then refuse c BadRole else () in
+  let id = identifier b c (wrapping-add-i64 (wrapping-shr-i64 f 4) 1) in
+  let resolution = if sized then bit-and-i64 (take-u8 b c) 63 else default-resolution in
+  let batch = if sized then take-le16 b c else default-batch in
+  let cookie = if ack then short-bytes b c else take-span b c 0 in
+  let exts = extensions b c extended in
+  Init { iack = ack, iversion = version, irole = role, iid = id, iresolution = resolution, ibatch = batch, icookie = cookie, iexts = exts }
+
+-- | An identifier sent in `n` bytes: a number, lowest byte first, so zeros at its end are not
+-- part of it, and 0 is no identifier.
+identifier: Bytes -> Bytes -> I64 -> Span
+identifier b c n =
+  let s = take-span b c n in
+  let used = used-bytes b s.sfrom s.slen (nat-of s.slen) in
+  let _ = if used == 0 then refuse c ZeroId else () in
+  Span { sbytes = b, sfrom = s.sfrom, slen = used }
+
+-- | How many of the `n` bytes from `p` are left without the zeros at their end; `k` is `n`.
+#[decreases(k)]
+used-bytes: Bytes -> I64 -> I64 -> Nat -> I64
+used-bytes b p n k =
+  if k == 0 then 0
+    else
+      let m = wrapping-sub-i64 n 1 in
+      if load-u8 b (wrapping-add-i64 p m) == 0 then used-bytes b p m (k - 1) else n
+
+read-open: Bytes -> Bytes -> Bool -> Bool -> Bool -> Open
+read-open b c ack seconds extended =
+  let lease = read-zint b c in
+  let sn = read-zint b c in
+  let cookie = if ack then take-span b c 0 else take-span b c (read-zint b c) in
+  let exts = extensions b c extended in
+  Open { oack = ack, oseconds = seconds, olease = lease, osn = sn, ocookie = cookie, oexts = exts }
+
+-- | A length of 65535 at most, and that many bytes.
+short-bytes: Bytes -> Bytes -> Span
+short-bytes b c =
+  let n = read-zint b c in
+  let _ = if n < 0 || max-message < n then refuse c TooLong else () in
+  take-span b c n
+
+-- Extensions ----------------------------------------------------------------------
+
+-- | The extensions from the position, in order, when `some` says there are any.
+extensions: Bytes -> Bytes -> Bool -> List Ext
+extensions b c some = if some then list/reverse (extensions-from b c (nat-of (left c)) Nil) else Nil
+
+-- | Extensions onto `acc`, last first, until one says none follows. Each takes a byte at least,
+-- so `k`, the bytes left at the start, is never what ends the list: when it is 0 there is no
+-- byte for the extension the one before promised.
+#[decreases(k)]
+extensions-from: Bytes -> Bytes -> Nat -> List Ext -> List Ext
+extensions-from b c k acc =
+  if k == 0 then let _ = refuse c Truncated in acc
+    else
+      let h = take-u8 b c in
+      let kind = bit-and-i64 (wrapping-shr-i64 h 5) 3 in
+      let _ = if kind == 3 then refuse c ReservedBody else () in
+      let _ = if eq-i64 (bit-and-i64 h 16) 16 then refuse c MandatoryExtension else () in
+      let body = if kind == 1 then Number (read-zint b c)
+        else if kind == 2 then Buffer (take-span b c (read-zint b c))
+        else Empty in
+      let e = Ext { eheader = bit-and-i64 h 127, ebody = body } in
+      if not (fine c) then acc
+        else if h < 128 then Cons e acc
+        else extensions-from b c (k - 1) (Cons e acc)

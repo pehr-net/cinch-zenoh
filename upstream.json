@@ -1,0 +1,58 @@
+{
+ "upstreams": {
+  "zenoh": {
+   "repo": "https://github.com/eclipse-zenoh/zenoh.git",
+   "tag": "1.10.2",
+   "commit": "cc839802639e3b7ebea50990f7a819fe8990b0fe",
+   "licence": "EPL-2.0 OR Apache-2.0",
+   "licence_file": "LICENSE",
+   "roles": [
+    "ported-from",
+    "reference"
+   ],
+   "stable": "^(\\d+)\\.(\\d+)\\.(\\d+)$",
+   "modules": {
+    "zenoh/varint.cinch": [
+     "commons/zenoh-codec/src/core/zint.rs"
+    ],
+    "zenoh/message.cinch": [
+     "commons/zenoh-protocol/src/transport/init.rs",
+     "commons/zenoh-protocol/src/transport/open.rs",
+     "commons/zenoh-protocol/src/transport/close.rs",
+     "commons/zenoh-protocol/src/transport/keepalive.rs",
+     "commons/zenoh-protocol/src/transport/mod.rs",
+     "commons/zenoh-protocol/src/common/extension.rs"
+    ],
+    "zenoh/read.cinch": [
+     "commons/zenoh-codec/src/transport/mod.rs",
+     "commons/zenoh-codec/src/transport/init.rs",
+     "commons/zenoh-codec/src/transport/open.rs",
+     "commons/zenoh-codec/src/transport/close.rs",
+     "commons/zenoh-codec/src/transport/keepalive.rs",
+     "commons/zenoh-codec/src/common/extension.rs",
+     "io/zenoh-transport/src/unicast/link.rs"
+    ],
+    "zenoh/write.cinch": [
+     "commons/zenoh-codec/src/transport/init.rs",
+     "commons/zenoh-codec/src/transport/open.rs",
+     "commons/zenoh-codec/src/transport/close.rs",
+     "commons/zenoh-codec/src/transport/keepalive.rs",
+     "commons/zenoh-codec/src/common/extension.rs"
+    ]
+   },
+   "note": "taken under Apache-2.0. zenoh/access.cinch and zenoh/state.cinch are not mapped: they are cinch-protobuf's and cinch-cbor's"
+  },
+  "zenoh-pico": {
+   "repo": "https://github.com/eclipse-zenoh/zenoh-pico.git",
+   "tag": "1.10.2",
+   "commit": "6a881c21dad1f778d0529eb9f297bea339016526",
+   "licence": "EPL-2.0 OR Apache-2.0",
+   "licence_file": "LICENSE",
+   "roles": [
+    "reference"
+   ],
+   "stable": "^(\\d+)\\.(\\d+)\\.(\\d+)$",
+   "note": "the C implementation, written by hand and sharing no code with the Rust one; the judge of conformance"
+  }
+ }
+}

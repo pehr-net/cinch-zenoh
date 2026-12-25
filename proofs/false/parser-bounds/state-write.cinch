@@ -1,0 +1,18 @@
+-- | False bounds: zenoh/access.cinch's `store-le64` taking 4 for 8 as the bytes it writes, so its
+-- last bytes may fall past the end.
+
+import data/bytes as bytes
+import data/core
+import data/nat as nat
+
+store-le64: Bytes -> I64 -> I64 -> Unit
+store-le64 b j v =
+  let n = bytes/len b in
+  if 0 <= j && 4 <= n then
+      let lim-n = n - 4 in
+      let lim = nat/to-i64 lim-n in
+      if j <= lim then bytes/store-le64-at b j (wrapping-i64-to-u64 v) else ()
+    else ()
+
+main: [IO] Int
+main = let _ = store-le64 (bytes/new 8) 0 1 in 0

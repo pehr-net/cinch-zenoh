@@ -1,0 +1,73 @@
+-- | Zenoh's variable-length integer: seven bits of the number a byte, lowest first, the high bit
+-- set when another byte follows. A number takes nine bytes at most, and the ninth holds eight
+-- bits of it, which is where it parts from LEB128 as Protocol Buffers has it: 2^64 - 1 is nine
+-- bytes of ff.
+--
+-- Upstream (upstream.json): zenoh 1.10.2 at cc8398026, commons/zenoh-codec/src/core/zint.rs.
+-- The loops have the shape of cinch-protobuf's protobuf/wire. A number written longer than it
+-- need be (80 00 for 0) is read, as upstream reads it; `put-zint` writes the shortest form.
+
+import data/bool as bool
+import data/bytes-builder as bytes-builder
+import data/bytes-builder (BytesBuilder)
+import data/core
+import data/machine (bit-and-i64, bit-or-i64)
+import zenoh/access
+import zenoh/message
+import zenoh/state
+
+export read-zint, put-zint, zint-size
+export low-bits, whole-byte, more, next
+
+-- | The number at the position; moves past it.
+read-zint: Bytes -> Bytes -> I64
+read-zint b c = zint-from b c 0 0 8
+
+-- | `acc` holds the bits read, `shift` is where the next go, `k` counts the bytes that may
+-- still say another follows.
+#[decreases(k)]
+zint-from: Bytes -> Bytes -> I64 -> I64 -> Nat -> I64
+zint-from b c acc shift k =
+  let x = take-u8 b c in
+  if k == 0 then whole-byte acc x shift
+    else if x < 128 then low-bits acc x shift
+    else zint-from b c (low-bits acc x shift) (wrapping-add-i64 shift 7) (k - 1)
+
+-- | `acc` with the low seven bits of `x` put in at `shift`.
+low-bits: I64 -> I64 -> I64 -> I64
+low-bits acc x shift = bit-or-i64 acc (wrapping-shl-i64 (bit-and-i64 x 127) (wrapping-i64-to-u32 shift))
+
+-- | `acc` with all eight bits of `x` put in at `shift`: the ninth byte.
+whole-byte: I64 -> I64 -> I64 -> I64
+whole-byte acc x shift = bit-or-i64 acc (wrapping-shl-i64 (bit-and-i64 x 255) (wrapping-i64-to-u32 shift))
+
+put-zint: I64 -> BytesBuilder %1 -> BytesBuilder
+put-zint v bb = zint-onto v 8 bb
+
+#[decreases(k)]
+zint-onto: I64 -> Nat -> BytesBuilder %1 -> BytesBuilder
+zint-onto v k bb =
+  if k == 0 || (0 <= v && v < 128) then bytes-builder/push-u8 bb (wrapping-i64-to-u8 v)
+    else zint-onto (next v) (k - 1) (bytes-builder/push-u8 bb (wrapping-i64-to-u8 (more v)))
+
+-- | The byte for the low seven bits of `v` when more bytes follow it.
+more: I64 -> I64
+more v = bit-or-i64 (bit-and-i64 v 127) 128
+
+-- | What is left of `v` to write after that byte: its other 57 bits.
+next: I64 -> I64
+next v = bit-and-i64 (wrapping-shr-i64 v 7) 144115188075855871
+
+-- | The bytes `put-zint` writes for `v`.
+zint-size: I64 -> I64
+zint-size v =
+  if v < 0 then 9
+    else if v < 128 then 1
+    else if v < 16384 then 2
+    else if v < 2097152 then 3
+    else if v < 268435456 then 4
+    else if v < 34359738368 then 5
+    else if v < 4398046511104 then 6
+    else if v < 562949953421312 then 7
+    else if v < 72057594037927936 then 8
+    else 9

@@ -1,0 +1,21 @@
+cinch-zenoh
+Copyright 2026 Pehr Anderson
+
+Licensed under the Apache License, Version 2.0; see LICENSE.
+
+This library is a port of part of Eclipse Zenoh 1.10.2 (https://github.com/eclipse-zenoh/zenoh,
+commit cc8398026): the session messages of its crates zenoh-protocol and zenoh-codec, and the length
+its crate zenoh-transport puts before a batch in a stream. Copyright ZettaScale Technology and the
+other contributors to Eclipse Zenoh. Zenoh is offered under the Eclipse Public License 2.0 or the
+Apache License, Version 2.0, and is used here under the Apache License. The port is changed from the
+original: zenoh/varint.cinch, zenoh/message.cinch, zenoh/read.cinch and zenoh/write.cinch say how.
+
+To be compared with Eclipse zenoh-pico 1.10.2 (https://github.com/eclipse-zenoh/zenoh-pico, commit
+6a881c21d, under the same two licences), the C implementation. No code was taken from it.
+
+zenoh/access.cinch, zenoh/state.cinch, tests/check.cinch, main.cinch and the form of the lemmas in
+proofs/round-trip-check.cinch are copied or take their shape from cinch-protobuf and cinch-cbor, by the
+same author.
+
+Eclipse Zenoh is a trademark of the Eclipse Foundation. Not affiliated with or endorsed by the Eclipse
+Foundation, the Eclipse Zenoh project, ZettaScale or the Cinch project.

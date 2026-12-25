@@ -1,0 +1,12 @@
+-- | False no-fault: a length read from a message taken as a `Nat` with no test that it is not
+-- negative, as one of 2^63 or more reads.
+
+import data/bytes as bytes
+import data/core
+import data/nat as nat
+
+room: I64 -> Bytes
+room n = bytes/new (nat/from-i64 n)
+
+main: [IO] Int
+main = if eq-i64 (bytes/len-i64 (room 4)) 4 then 0 else 1

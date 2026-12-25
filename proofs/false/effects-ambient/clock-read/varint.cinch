@@ -1,0 +1,15 @@
+-- | zenoh/varint's zint-size, reading the clock. No type shows it: the `uses` entry names no
+-- effect, and Cinch asks for none.
+import data/core
+import zenoh/varint as real
+
+export zint-size
+
+prim wall: I64 -> I64
+  unsafe llvm {
+    %r = call i64 @time(i64 %0)
+    ret i64 %r
+  } uses (time: I64 -> I64)
+
+zint-size: I64 -> I64
+zint-size v = if wall 0 == 0 then 0 else real/zint-size v

@@ -1,0 +1,14 @@
+-- | zenoh/access's load-u8 through the C library's labs, named only in a `uses` clause.
+import data/core
+import zenoh/access as real
+
+export load-u8
+
+prim c-labs: I64 -> I64
+  unsafe llvm {
+    %r = call i64 @labs(i64 %0)
+    ret i64 %r
+  } uses (labs: I64 -> I64)
+
+load-u8: Bytes -> I64 -> I64
+load-u8 b i = c-labs (real/load-u8 b i)

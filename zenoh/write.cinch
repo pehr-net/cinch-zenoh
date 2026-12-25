@@ -1,0 +1,192 @@
+-- | Writing Zenoh's session messages. What is written reads back (zenoh/read) as the message it
+-- was written from: a message with a field that could not come back is refused instead.
+--
+-- Upstream (upstream.json): zenoh 1.10.2 at cc8398026, commons/zenoh-codec/src/transport/
+-- (init.rs, open.rs, close.rs, keepalive.rs) and common/extension.rs. As there, an Init states
+-- its sizes only when one is not the default. Two choices are the caller's here: a lease goes
+-- out in the unit the message has it in, where upstream turns whole seconds into seconds, and
+-- extensions go out in the order of the list, where upstream has an order of its own.
+--
+-- A message is checked and measured first, so a refused one keeps no memory for its bytes.
+
+import data/bool as bool
+import data/bytes as bytes
+import data/bytes-builder as bytes-builder
+import data/bytes-builder (BytesBuilder)
+import data/core
+import data/machine (bit-and-i64, bit-or-i64)
+import data/result
+import zenoh/access
+import zenoh/message
+import zenoh/state
+import zenoh/varint
+
+export write-batch, write-stream-batch, write-message
+
+-- | One message's bytes.
+write-message: Message -> Result ZenohError Bytes
+write-message m = write-batch (Cons m Nil)
+
+-- | The messages' bytes, one after another: a batch.
+write-batch: List Message -> Result ZenohError Bytes
+write-batch ms =
+  let c = checked ms in
+  if fine c then Ok (bytes-builder/finish (put-messages ms (bytes-builder/new ()))) else Err (refusal c)
+
+-- | The same with its length before it, as a stream such as TCP carries a batch.
+write-stream-batch: List Message -> Result ZenohError Bytes
+write-stream-batch ms =
+  let c = checked ms in
+  if fine c then
+      let n = counted c in
+      let start = put-u8 (wrapping-shr-i64 n 8) (put-u8 n (bytes-builder/new ())) in
+      Ok (bytes-builder/finish (put-messages ms start))
+    else Err (refusal c)
+
+-- Checking and measuring ------------------------------------------------------------
+-- A state (zenoh/state) whose position is the count of bytes the messages take, or the first
+-- refusal. It moves over a batch as long as any may be, so a message that does not fit runs
+-- past its end.
+
+checked: List Message -> Bytes
+checked ms =
+  let c = counter () in
+  let _ = check-messages c ms in
+  let _ = if fine c && counted c == 0 then refuse c EmptyBatch else () in
+  c
+
+check-messages: Bytes -> List Message -> Unit
+check-messages c ms = case ms of
+  Nil -> ()
+  Cons m rest ->
+    let _ = check-message c m in
+    check-messages c rest
+
+check-message: Bytes -> Message -> Unit
+check-message c m = case m of
+  InitMessage x ->
+    let _ = need c (byte x.iversion && 0 <= x.irole && x.irole <= 2) in
+    let _ = need c (0 <= x.iresolution && x.iresolution <= 63 && 0 <= x.ibatch && x.ibatch <= 65535) in
+    let _ = need c (good-id x.iid) in
+    let _ = count c (if sized x then 6 else 3) in
+    let _ = count-span c x.iid in
+    let _ = check-cookie c x.iack x.icookie in
+    check-exts c x.iexts
+  OpenMessage x ->
+    let _ = count c (wrapping-add-i64 1 (wrapping-add-i64 (zint-size x.olease) (zint-size x.osn))) in
+    let _ = check-cookie c (not x.oack) x.ocookie in
+    check-exts c x.oexts
+  CloseMessage x ->
+    let _ = need c (byte x.creason) in
+    let _ = count c 2 in
+    check-exts c x.cexts
+  KeepAlive es ->
+    let _ = count c 1 in
+    check-exts c es
+
+need: Bytes -> Bool -> Unit
+need c ok = if ok then () else refuse c BadField
+
+byte: I64 -> Bool
+byte v = 0 <= v && v <= 255
+
+-- | Whether an Init states its sizes.
+sized: Init -> Bool
+sized x = not (x.iresolution == default-resolution && x.ibatch == default-batch)
+
+-- | 1 to 16 bytes, the last not 0.
+good-id: Span -> Bool
+good-id s =
+  1 <= s.slen && s.slen <= 16 && held s.sbytes s.sfrom s.slen
+    && not (load-u8 s.sbytes (wrapping-add-i64 s.sfrom (wrapping-sub-i64 s.slen 1)) == 0)
+
+-- | A cookie with its length when the message has one; one it has no place for must be empty.
+check-cookie: Bytes -> Bool -> Span -> Unit
+check-cookie c some s =
+  if some then
+      let _ = count c (zint-size s.slen) in
+      count-span c s
+    else need c (s.slen == 0)
+
+-- | An extension goes out as one a reader may skip, its body of the kind its header says.
+check-exts: Bytes -> List Ext -> Unit
+check-exts c es = case es of
+  Nil -> ()
+  Cons e rest ->
+    let h = e.eheader in
+    let body = bit-and-i64 h 96 in
+    let _ = need c (0 <= h && h <= 127) in
+    let _ = if eq-i64 (bit-and-i64 h 16) 16 then refuse c MandatoryExtension else () in
+    let _ = count c 1 in
+    let _ = case e.ebody of
+      Empty -> need c (body == 0)
+      Number v ->
+        let _ = need c (body == 32) in
+        count c (zint-size v)
+      Buffer s ->
+        let _ = need c (body == 64) in
+        let _ = count c (zint-size s.slen) in
+        count-span c s in
+    check-exts c rest
+
+-- | A span's bytes, when its buffer holds them.
+count-span: Bytes -> Span -> Unit
+count-span c s = if held s.sbytes s.sfrom s.slen then count c s.slen else refuse c BadField
+
+-- Bytes -----------------------------------------------------------------------------
+
+put-messages: List Message -> BytesBuilder %1 -> BytesBuilder
+put-messages ms bb = case ms of
+  Nil -> bb
+  Cons m rest -> put-messages rest (put-message m bb)
+
+put-message: Message -> BytesBuilder %1 -> BytesBuilder
+put-message m bb = case m of
+  InitMessage x ->
+    let first = put-u8 (header 1 x.iack (sized x) x.iexts) bb in
+    let named = put-u8 (bit-or-i64 (wrapping-shl-i64 (wrapping-sub-i64 x.iid.slen 1) 4) x.irole) (put-u8 x.iversion first) in
+    put-exts x.iexts (put-cookie x.iack x.icookie (put-sizes x (put-span x.iid named)))
+  OpenMessage x ->
+    let first = put-u8 (header 2 x.oack x.oseconds x.oexts) bb in
+    put-exts x.oexts (put-cookie (not x.oack) x.ocookie (put-zint x.osn (put-zint x.olease first)))
+  CloseMessage x -> put-exts x.cexts (put-u8 x.creason (put-u8 (header 3 x.cwhole False x.cexts) bb))
+  KeepAlive es -> put-exts es (put-u8 (header 4 False False es) bb)
+
+-- | A message's first byte: its number and its three flags, the last from whether it has
+-- extensions.
+header: I64 -> Bool -> Bool -> List Ext -> I64
+header num flag5 flag6 es =
+  bit-or-i64 (bit-or-i64 num (if flag5 then 32 else 0)) (bit-or-i64 (if flag6 then 64 else 0) (follows es))
+
+-- | The bit that says an extension follows.
+follows: List Ext -> I64
+follows es = case es of
+  Nil -> 0
+  Cons _ _ -> 128
+
+put-sizes: Init -> BytesBuilder %1 -> BytesBuilder
+put-sizes x bb =
+  if sized x then put-u8 (wrapping-shr-i64 x.ibatch 8) (put-u8 x.ibatch (put-u8 x.iresolution bb)) else bb
+
+put-cookie: Bool -> Span -> BytesBuilder %1 -> BytesBuilder
+put-cookie some s bb = if some then put-span s (put-zint s.slen bb) else bb
+
+put-exts: List Ext -> BytesBuilder %1 -> BytesBuilder
+put-exts es bb = case es of
+  Nil -> bb
+  Cons e rest -> put-exts rest (put-body e.ebody (put-u8 (bit-or-i64 e.eheader (follows rest)) bb))
+
+put-body: Body -> BytesBuilder %1 -> BytesBuilder
+put-body x bb = case x of
+  Empty -> bb
+  Number v -> put-zint v bb
+  Buffer s -> put-span s (put-zint s.slen bb)
+
+-- | The low eight bits of `v`.
+put-u8: I64 -> BytesBuilder %1 -> BytesBuilder
+put-u8 v bb = bytes-builder/push-u8 bb (wrapping-i64-to-u8 v)
+
+-- | A span's bytes; nothing when its buffer does not hold them, which `checked` has refused.
+put-span: Span -> BytesBuilder %1 -> BytesBuilder
+put-span s bb =
+  if held s.sbytes s.sfrom s.slen then bytes-builder/push-bytes-slice bb s.sbytes s.sfrom s.slen else bb

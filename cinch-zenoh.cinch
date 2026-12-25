@@ -1,0 +1,56 @@
+-- | cinch-zenoh called from Rust and Python (cinch-ports' docs/callable.md): whether bytes from
+-- outside are a batch of Zenoh's session messages, the same batch as this library writes it, and
+-- the length of a stream's first batch, through cinch-bindings' rust and python routes. Thin
+-- wrappers over zenoh/read and zenoh/write.
+--
+-- The input is a byte string the caller lends (`input`, `len`). `normalize` returns `n`:
+--
+-- - `0 <= n <= cap`: accepted; the output is the `n` bytes written at `out`;
+-- - `n > cap`: nothing written, and the output is `n` bytes, so the caller calls again with at
+--   least that much room;
+-- - `n < 0`: refused, `-n` saying why: 1 the input ends early, 2 a message number Zenoh does not
+--   define, 3 a message this library does not read (OAM, Frame, Fragment, Join
+--   or a network message; the bytes may be good), 4 the reserved role, 5 an identifier of zeros only, 6 an extension's body of the
+--   reserved kind, 7 an extension that must be understood, 8 a cookie or an output longer than
+--   65535 bytes, 9 a batch with no message in it, 10 not returned (a field to write out of its
+--   range).
+--
+-- `validate` has no output, so it returns a status: 0, or a refusal by the same codes.
+-- `stream_batch_len` returns how many bytes the stream must bring for its first batch to be
+-- whole, the two that hold its length included, and just 2 until those two are there. It refuses
+-- nothing.
+--
+-- Rust and Python see none of this: the loader and the macro lend the buffer and call again
+-- when it is too small, and return the bytes (for `validate`, None or Ok(())), or raise (Python)
+-- or return Err (Rust) with the code.
+
+import data/bytes as bytes
+import data/core
+import data/result
+import route/lent (lent-at, lent-bytes, lent-out, refused)
+import zenoh/message
+import zenoh/read
+import zenoh/write
+
+-- | Whether the input is one batch, every message in it a session message this library reads.
+validate: RawPtr U8 -> I64 -> { status: I64 | status <= 0 }
+validate input len = case read-batch (span-of (lent-bytes input len)) of
+  Err e -> refused (error-code e)
+  Ok _ -> 0
+
+-- | The batch the input holds, written again: integers and identifiers in their shortest form,
+-- reserved bits 0, and sizes left out where they are the defaults.
+normalize: RawPtr U8 -> I64 -> RawPtr U8 -> I64 -> [IO] I64
+normalize input len out cap = case read-batch (span-of (lent-bytes input len)) of
+  Err e -> wrapping-sub-i64 0 (error-code e)
+  Ok ms -> case write-batch ms of
+    Err e -> wrapping-sub-i64 0 (error-code e)
+    Ok w -> lent-out w (lent-at out) cap
+
+-- | The bytes from the start of a stream to the end of its first batch.
+stream-batch-len: RawPtr U8 -> I64 -> I64
+stream-batch-len input len = batch-need (lent-bytes input len) 0
+
+foreign export ccall "czenoh_validate" validate: RawPtr U8 -> I64 -> { status: I64 | status <= 0 }
+foreign export ccall "czenoh_normalize" normalize: RawPtr U8 -> I64 -> RawPtr U8 -> I64 -> [IO] I64
+foreign export ccall "czenoh_stream_batch_len" stream-batch-len: RawPtr U8 -> I64 -> I64

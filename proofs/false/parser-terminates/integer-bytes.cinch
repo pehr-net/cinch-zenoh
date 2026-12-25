@@ -1,0 +1,16 @@
+-- | False terminates: zenoh/varint.cinch's `zint-from` with fresh fuel for each byte, so an
+-- integer whose bytes all say another follows has no bound of its own.
+
+import data/bytes as bytes
+import data/core
+
+#[decreases(k)]
+zint-from: Bytes -> I64 -> Nat -> I64
+zint-from b p k =
+  if k == 0 then p
+    else if 0 <= p && p < bytes/len-i64 b then
+      if u8-to-i64 (bytes/get-u8-at b p) < 128 then p else zint-from b (wrapping-add-i64 p 1) 8
+    else -1
+
+main: [IO] Int
+main = if eq-i64 (zint-from (bytes/new 4) 0 8) 0 then 0 else 1

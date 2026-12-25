@@ -1,0 +1,315 @@
+{
+ "port": "cinch-zenoh",
+ "ship": [
+  "port.json",
+  "upstream.json",
+  "main.cinch",
+  "steps",
+  "zenoh",
+  "tests",
+  "proofs",
+  "cinch-zenoh.cinch",
+  "conformance/routes",
+  "package.toml",
+  "LICENSE",
+  "NOTICE",
+  "docs/package-readme.md"
+ ],
+ "sources": {
+  "cinch-bindings": {
+   "ship": [
+    "project"
+   ]
+  }
+ },
+ "exports": {
+  "module": "cinch-zenoh.cinch",
+  "cases": "conformance/routes"
+ },
+ "steps": {
+  "test": {
+   "help": "the test suite on the seed compiler (cinch run main.cinch); arguments added, such as --opt-level 2",
+   "sandbox": "build",
+   "script": "steps/test.sh"
+  },
+  "stage3": {
+   "help": "the test suite built by Stage 3 and run; argument: the optimisation level (2)",
+   "sandbox": "build",
+   "script": "steps/stage3.sh"
+  },
+  "entry": {
+   "help": "an entry file of the tree, given after --, built by Stage 3 and run",
+   "sandbox": "build",
+   "script": "steps/entry.sh"
+  },
+  "cinch": {
+   "help": "any cinch command in the tree, on the seed compiler, given after --",
+   "sandbox": "build",
+   "script": "steps/cinch.sh"
+  },
+  "fetch": {
+   "help": "the upstreams conformance judges by, at their pins; runs none of them",
+   "sandbox": "fetch",
+   "script": "steps/fetch.sh"
+  }
+ },
+ "environment": {
+  "trusted-base": {
+   "obligation-generation": {
+    "relied_on_by": "every claim"
+   },
+   "arithmetic-checker": {
+    "relied_on_by": [
+     "parser/bounds",
+     "parser/no-fault",
+     "parser/terminates"
+    ]
+   },
+   "bit-vector-checker": {
+    "relied_on_by": [
+     "parser/round-trip"
+    ]
+   },
+   "sat-checker": {
+    "not_relied_on": "the port has no prim body of its own"
+   },
+   "core-recheck": {
+    "relied_on_by": "every claim"
+   },
+   "compiler-build": {
+    "relied_on_by": "every claim"
+   },
+   "lowering": {
+    "relied_on_by": "every claim"
+   },
+   "runtime": {
+    "relied_on_by": "every claim"
+   },
+   "declared-preconditions": {
+    "relied_on_by": [
+     "parser/bounds",
+     "parser/no-fault"
+    ]
+   },
+   "foreign-code": {
+    "not_relied_on": "effects/foreign-listed holds with an empty list"
+   },
+   "memory": {
+    "assumed": "memory suffices: running out is outside every claim",
+    "relied_on_by": "every claim",
+    "tested": "nothing",
+    "note": "a call keeps a small record for each message and each extension, each at least a byte of the input, and 16 bytes for where it stands; the writer makes the bytes of a batch, 65535 at most and two more in a stream"
+   },
+   "stack": {
+    "assumed": "the stack holds what the standard library uses to reverse a list and to build bytes: running out is outside the claim",
+    "relied_on_by": [
+     "parser/no-fault"
+    ],
+    "tested": "nothing",
+    "note": "every recursion in zenoh/ is a tail call, read from the source"
+   },
+   "platform": {
+    "assumed": "64-bit Linux",
+    "relied_on_by": "every claim",
+    "tested": "the test suite, on the test machines only"
+   },
+   "integer-loops": {
+    "assumed": "varint's loops take the proved steps in order, and a byte stored is the byte loaded",
+    "relied_on_by": [
+     "parser/round-trip"
+    ],
+    "tested": "tests/session.cinch, both edges of every length from 1 to 9 bytes"
+   },
+   "termination-checker": {
+    "relied_on_by": [
+     "parser/bounds",
+     "parser/no-fault",
+     "parser/terminates"
+    ]
+   },
+   "source-meaning": {
+    "relied_on_by": "every claim"
+   }
+  },
+  "isolation": {
+   "files": {
+    "excluded_by": [
+     "effects/pure-core"
+    ]
+   },
+   "standard-streams": {
+    "excluded_by": [
+     "effects/pure-core"
+    ]
+   },
+   "network": {
+    "excluded_by": [
+     "effects/pure-core"
+    ]
+   },
+   "environment-variables": {
+    "excluded_by": [
+     "effects/pure-core"
+    ]
+   },
+   "processes": {
+    "excluded_by": [
+     "effects/pure-core"
+    ]
+   },
+   "clock": {
+    "excluded_by": [
+     "effects/pure-core"
+    ]
+   },
+   "randomness": {
+    "excluded_by": [
+     "effects/pure-core"
+    ]
+   },
+   "raw-memory": {
+    "excluded_by": [
+     "effects/pure-core"
+    ]
+   },
+   "foreign-calls": {
+    "excluded_by": [
+     "effects/foreign-listed"
+    ],
+    "not_shown": "the runtime built-ins the standard library uses, which the list leaves out"
+   },
+   "caller-buffers": {
+    "open": "zenoh/access's stores and zenoh/state write into the Bytes they are given, by design. Read from the source, read and write store only into the 16 bytes they have just made, and no type can say so",
+    "not_shown": "that a call leaves the caller's input as it was"
+   },
+   "input-changed-by-task": {
+    "open": "no claim here covers it; not tried with this port",
+    "not_shown": "that a message's fields still say what was checked, once the input has changed: identifiers, cookies and extensions are spans of it. Every read is still tested against the length"
+   },
+   "input-changed-by-foreign-code": {
+    "open": "no Cinch proof can see it: a caller lending memory must keep it unchanged during the call",
+    "not_shown": "that a message's fields still say what was checked, once the input has changed: identifiers, cookies and extensions are spans of it. Every read is still tested against the length"
+   },
+   "input-changed-by-another-process": {
+    "open": "a caller can lend shared memory, and must keep it unchanged during the call",
+    "not_shown": "that a message's fields still say what was checked, once the input has changed: identifiers, cookies and extensions are spans of it. Every read is still tested against the length"
+   },
+   "memory-exhaustion": {
+    "open": "the runtime stops the program",
+    "not_shown": "how much memory a call needs"
+   }
+  }
+ },
+ "proofs": {
+  "effects/pure-core": {
+   "claim": "no export of zenoh/access, message, state, varint, read and write has an effect in its type, and the source of every module they reach, the standard library apart, holds no foreign import, no prim and no axiom. A store into a Bytes, the caller's included, shows in no type, so this says nothing of it",
+   "entry": "main.cinch",
+   "surface": [
+    "zenoh/access.cinch",
+    "zenoh/message.cinch",
+    "zenoh/state.cinch",
+    "zenoh/varint.cinch",
+    "zenoh/read.cinch",
+    "zenoh/write.cinch"
+   ],
+   "false": "proofs/false/effects-ambient"
+  },
+  "effects/capability-only": {
+   "claim": "no export of zenoh/access, message, state, varint, read and write does input or output, so none reaches a network, file, clock, environment or random source: the source of every module they reach, the standard library apart, holds no foreign import, no prim and no axiom",
+   "entry": "main.cinch",
+   "surface": [
+    "zenoh/access.cinch",
+    "zenoh/message.cinch",
+    "zenoh/state.cinch",
+    "zenoh/varint.cinch",
+    "zenoh/read.cinch",
+    "zenoh/write.cinch"
+   ],
+   "false": "proofs/false/effects-ambient"
+  },
+  "effects/foreign-listed": {
+   "claim": "zenoh/access, message, state, varint, read and write reach no C symbol, by a foreign import or from a prim; what the standard library calls is the compiler's",
+   "entry": "main.cinch",
+   "surface": [
+    "zenoh/access.cinch",
+    "zenoh/message.cinch",
+    "zenoh/state.cinch",
+    "zenoh/varint.cinch",
+    "zenoh/read.cinch",
+    "zenoh/write.cinch"
+   ],
+   "foreign": [],
+   "false": "proofs/false/effects-foreign"
+  },
+  "effects/bounded-writes": {
+   "excluded": "not stated: zenoh/access and zenoh/state store into the Bytes they are given, and an interface does not say which Bytes a function writes into; that every write is in bounds is parser/bounds"
+  },
+  "effects/stable-input": {
+   "excluded": "not stated: identifiers, cookies and extensions are spans of the caller's bytes, so a caller must leave those unchanged as long as it holds the message"
+  },
+  "parser/bounds": {
+   "claim": "every byte read, stored and copied in zenoh/access, message, state, varint, read and write is in bounds, on any bytes, positions and lengths whatever, a Span made by the caller included: each goes through a test that discharges the data/bytes preconditions",
+   "check": "proofs/parser-check.cinch",
+   "proved": [
+    "zenoh/access.cinch",
+    "zenoh/message.cinch",
+    "zenoh/state.cinch",
+    "zenoh/varint.cinch",
+    "zenoh/read.cinch",
+    "zenoh/write.cinch"
+   ],
+   "false": "proofs/false/parser-bounds"
+  },
+  "parser/no-fault": {
+   "claim": "no trap is reachable from any input in zenoh/access, message, state, varint, read and write: every nat/from-i64 carries its 0 <= x evidence, nothing divides, and every shift and sum is a total wrapping form; running out of memory or stack is outside the claim",
+   "check": "proofs/parser-check.cinch",
+   "proved": [
+    "zenoh/access.cinch",
+    "zenoh/message.cinch",
+    "zenoh/state.cinch",
+    "zenoh/varint.cinch",
+    "zenoh/read.cinch",
+    "zenoh/write.cinch"
+   ],
+   "false": "proofs/false/parser-no-fault"
+  },
+  "parser/terminates": {
+   "claim": "every loop and recursion in zenoh/access, message, state, varint, read and write ends on every input, by a measure the checker proves: messages or extensions that may still follow, bytes left in an integer or an identifier, or the rest of a list",
+   "check": "proofs/parser-check.cinch",
+   "proved": [
+    "zenoh/access.cinch",
+    "zenoh/message.cinch",
+    "zenoh/state.cinch",
+    "zenoh/varint.cinch",
+    "zenoh/read.cinch",
+    "zenoh/write.cinch"
+   ],
+   "false": "proofs/false/parser-terminates"
+  },
+  "parser/round-trip": {
+   "claim": "an integer written reads back as itself: every length from 1 to 9 bytes, over all 64-bit numbers, by lemmas over varint's own functions; no lemma is assumed",
+   "status": "partial",
+   "tested": "that the loops take these steps in order and that a byte stored is the byte loaded; and whole messages, each written and read again (tests/session.cinch)",
+   "check": "proofs/round-trip-check.cinch",
+   "proved": [
+    "zenoh/varint.cinch"
+   ],
+   "false": "proofs/false/parser-round-trip"
+  },
+  "parser/verify-implies-safe-read": {
+   "excluded": "reading is one pass that checks as it goes: no validator's verdict is relied on by a later reader"
+  },
+  "parser/validator-matches-spec": {
+   "excluded": "no specification of the wire format written apart from the code; acceptance is tested, and is to be judged against zenoh-pico and zenoh-codec"
+  },
+  "parser/non-malleable": {
+   "excluded": "not so, by the format: an integer may be padded, an identifier may end in zeros, reserved bits are ignored, and an Init may state sizes that are the defaults. Equal messages are never to be judged by equal bytes"
+  },
+  "parser/single-fetch": {
+   "excluded": "not so: an identifier's last byte is read to find its length and again by whoever uses it, and Cinch's types do not stop another holder of the bytes changing it between"
+  },
+  "parser/bounded-resources": {
+   "excluded": "not proved: Cinch's types do not say what a function allocates. Read from the source, zenoh/read makes one buffer, of 16 bytes, copies none of its input, and keeps one small record for a message or an extension, each at least a byte long; a length in a message is tested against the bytes left (zenoh/state's take-span) before a span is made of it, so no number in a message sets how much memory is taken"
+  }
+ }
+}

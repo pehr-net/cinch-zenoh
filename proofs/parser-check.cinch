@@ -1,0 +1,24 @@
+-- | The check of cinch-zenoh's bounds, no-fault and terminates claims
+-- (port.json "proofs"). Building it with Stage 3 checks every module of zenoh/ whole: each byte
+-- access's bound, each partial operation's evidence and each measure of a recursion. Run, it
+-- reads a KeepAlive and writes it, and exits 0 when the bytes come back.
+
+import data/bytes as bytes
+import data/core
+import data/result
+import zenoh/access
+import zenoh/message
+import zenoh/read
+import zenoh/state
+import zenoh/varint
+import zenoh/write
+
+main: [IO] Int
+main =
+  let b = bytes/new 1 in
+  let _ = store-u8 b 0 4 in
+  case read-batch (span-of b) of
+    Err _ -> 1
+    Ok ms -> case write-batch ms of
+      Err _ -> 2
+      Ok w -> if bytes/content-eq w b then 0 else 3

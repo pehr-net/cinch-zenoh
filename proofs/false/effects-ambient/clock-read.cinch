@@ -1,0 +1,7 @@
+-- | False purity: a zint-size that reads the clock, its type unchanged.
+-- The effects keys are read from clock-read/varint.cinch.
+import data/core
+import proofs/false/effects-ambient/clock-read/varint as changed
+
+main: [IO] Int
+main = if eq-i64 (changed/zint-size 300) 2 then 0 else 1

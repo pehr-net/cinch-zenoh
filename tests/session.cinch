@@ -1,0 +1,205 @@
+-- | The library's own tests: the bytes of each session message by hand from upstream's layouts,
+-- each refusal by its name, integers at both edges of every length, and messages built and read
+-- back. The comparison with the two reference implementations is the conformance step's.
+
+import data/bytes as bytes
+import data/bytes-builder as bytes-builder
+import data/bytes-builder (BytesBuilder)
+import data/core
+import data/list as list
+import data/option as option
+import data/result
+import data/string as string
+import tests/check
+import zenoh/access
+import zenoh/message
+import zenoh/read
+import zenoh/state
+import zenoh/varint
+import zenoh/write
+
+export session-tests
+
+-- | What `read-batch` says of the bytes `h` names: 0, or the refusal's number.
+code: String -> I64
+code h = case read-batch (span-of (unhex h)) of
+  Ok _ -> 0
+  Err e -> error-code e
+
+-- | The batch `h` names, read and written again.
+again: String -> String
+again h = case read-batch (span-of (unhex h)) of
+  Err e -> error-text e
+  Ok ms -> written ms
+
+written: List Message -> String
+written ms = case write-batch ms of
+  Err e -> error-text e
+  Ok w -> hex w
+
+refused: String -> String -> I64 -> Outcome
+refused name h n = outcome (string/concat "refused: " name) (Cons (expect-i64 "read-batch" (code h) n) Nil)
+
+-- | `h` is read, and written as `want`.
+becomes: String -> String -> String -> Outcome
+becomes name h want = outcome name (Cons (expect-i64 "read-batch" (code h) 0) (Cons (expect-text "written" (again h) want) Nil))
+
+same: String -> String -> Outcome
+same name h = becomes name h h
+
+-- | `m` is refused by the writer with number `n`.
+unwritable: String -> Message -> I64 -> Outcome
+unwritable name m n =
+  let got = case write-message m of
+    Ok _ -> 0
+    Err e -> error-code e in
+  outcome (string/concat "not written: " name) (Cons (expect-i64 "write-message" got n) Nil)
+
+-- Integers --------------------------------------------------------------------------
+
+one-zint: I64 -> Bytes
+one-zint v = bytes-builder/finish (put-zint v (bytes-builder/new ()))
+
+-- | `v` takes the bytes `want` names and reads back.
+zint: I64 -> String -> Outcome
+zint v want =
+  let w = one-zint v in
+  let c = state-new w 0 (bytes/len-i64 w) in
+  let got = read-zint w c in
+  outcome (string/concat "integer " (i64-text v))
+    (Cons (expect-text "bytes" (hex w) want)
+    (Cons (expect-i64 "read back" got v)
+    (Cons (expect-i64 "bytes left" (left c) 0)
+    (Cons (expect-i64 "zint-size" (zint-size v) (bytes/len-i64 w)) Nil))))
+
+-- Messages built by hand --------------------------------------------------------------
+
+id-of: String -> Span
+id-of h = span-of (unhex h)
+
+-- | An InitAck when `ack`, else an InitSyn, of version 9 with the default sizes.
+init-of: Bool -> I64 -> Span -> Span -> Message
+init-of ack role id cookie =
+  InitMessage (Init { iack = ack, iversion = 9, irole = role, iid = id, iresolution = default-resolution, ibatch = default-batch, icookie = cookie, iexts = Nil })
+
+plain-open: Span -> Open
+plain-open cookie =
+  Open { oack = False, oseconds = True, olease = 10, osn = 300, ocookie = cookie, oexts = Nil }
+
+ext: I64 -> Body -> Ext
+ext h b = Ext { eheader = h, ebody = b }
+
+-- | The patch version the first message of `h` states, or -1.
+patch-of: String -> I64
+patch-of h = case read-message (span-of (unhex h)) of
+  Err _ -> -2
+  Ok first -> case first.fmessage of
+    InitMessage x -> (case find-ext 39 x.iexts of
+      None -> -1
+      Some b -> (case b of
+        Number v -> v
+        Empty -> -1
+        Buffer _ -> -1))
+    OpenMessage _ -> -3
+    CloseMessage _ -> -3
+    KeepAlive _ -> -3
+
+-- | Where the first batch of the stream `h` ends, or minus the refusal's number.
+stream-end: String -> I64
+stream-end h = case stream-batch (unhex h) 0 of
+  Err e -> wrapping-sub-i64 0 (error-code e)
+  Ok s -> wrapping-add-i64 s.sfrom s.slen
+
+framed: List Message -> String
+framed ms = case write-stream-batch ms of
+  Err e -> error-text e
+  Ok w -> hex w
+
+session-tests: Unit -> List Outcome
+session-tests _ =
+  list/append (integers ()) (list/append (accepted ()) (list/append (refusals ()) (built ())))
+
+integers: Unit -> List Outcome
+integers _ =
+  Cons (zint 0 "00") (Cons (zint 127 "7f") (Cons (zint 128 "8001") (Cons (zint 16383 "ff7f")
+  (Cons (zint 16384 "808001") (Cons (zint 2097151 "ffff7f") (Cons (zint 2097152 "80808001")
+  (Cons (zint 268435455 "ffffff7f") (Cons (zint 268435456 "8080808001")
+  (Cons (zint 34359738367 "ffffffff7f") (Cons (zint 34359738368 "808080808001")
+  (Cons (zint 4398046511103 "ffffffffff7f") (Cons (zint 4398046511104 "80808080808001")
+  (Cons (zint 562949953421311 "ffffffffffff7f") (Cons (zint 562949953421312 "8080808080808001")
+  (Cons (zint 72057594037927935 "ffffffffffffff7f") (Cons (zint 72057594037927936 "808080808080808001")
+  (Cons (zint 9223372036854775807 "ffffffffffffffff7f") (Cons (zint (-1) "ffffffffffffffffff") Nil))))))))))))))))))
+
+accepted: Unit -> List Outcome
+accepted _ =
+  Cons (same "InitSyn" "0109312030ff14")
+  (Cons (same "InitSyn with sizes" "4109001405ff1f")
+  (Cons (becomes "sizes that are the defaults are left out" "410900140affff" "01090014")
+  (Cons (becomes "the reserved bits of a resolution and a role byte" "41090c14c5ff1f" "4109001405ff1f")
+  (Cons (same "InitAck" "210911203003aabbcc")
+  (Cons (becomes "zeros at an identifier's end" "0109312030ff00" "0109212030ff")
+  (Cons (same "extensions of each kind" "810911203085a70142020102")
+  (Cons (same "OpenSyn" "420aac0203aabbcc")
+  (Cons (same "OpenAck in milliseconds" "22e80700")
+  (Cons (same "Close" "2307")
+  (Cons (becomes "KeepAlive with its reserved flags" "64" "04")
+  (Cons (same "several messages" "0404230004")
+  (Cons (becomes "an integer longer than it need be" "228a800000" "220a00")
+  (Cons (outcome "the last of two extensions counts" (Cons (expect-i64 "patch" (patch-of "81090014a7012705") 5) Nil)) Nil)))))))))))))
+
+refusals: Unit -> List Outcome
+refusals _ =
+  Cons (refused "nothing" "" 9)
+  (Cons (refused "an Init cut in its identifier" "0109312030ff" 1)
+  (Cons (refused "a cookie longer than the input" "210900141000" 1)
+  (Cons (refused "a length of 2^64 - 1" "420a00ffffffffffffffffff00" 1)
+  (Cons (refused "an integer with no end" "2280808080" 1)
+  (Cons (refused "an extension promised and absent" "84" 1)
+  (Cons (refused "an extension's bytes cut short" "84420300" 1)
+  (Cons (refused "a number no message has" "08" 2)
+  (Cons (refused "the greatest such number" "18" 2)
+  (Cons (refused "a network message, the first number" "19" 3)
+  (Cons (refused "a network message, the last" "ff" 3)
+  (Cons (refused "OAM" "00" 3)
+  (Cons (refused "Frame" "2500" 3)
+  (Cons (refused "Fragment" "0600" 3)
+  (Cons (refused "Join" "07" 3)
+  (Cons (refused "role 3" "01090314" 4)
+  (Cons (refused "an identifier of zeros" "0109100000" 5)
+  (Cons (refused "a body of the reserved kind" "8461" 6)
+  (Cons (refused "an extension that must be known" "8411" 7)
+  (Cons (refused "a cookie of 65536" "21090014808004" 8)
+  (Cons (refused "a good message and a bad one" "0408" 2)
+  (Cons (outcome "a stream's first batch"
+    (Cons (expect-i64 "whole" (stream-end "02000404ff") 4)
+    (Cons (expect-i64 "waiting for a byte" (stream-end "020004") (-1))
+    (Cons (expect-i64 "waiting for the length" (stream-end "02") (-1))
+    (Cons (expect-i64 "bytes needed" (batch-need (unhex "0401") 0) 262)
+    (Cons (expect-i64 "bytes needed before the length" (batch-need (unhex "04") 0) 2) Nil)))))) Nil)))))))))))))))))))))
+
+built: Unit -> List Outcome
+built _ =
+  let id = id-of "2030ff14" in
+  let big = span-of (bytes/new 65536) in
+  let fits = span-of (bytes/new 65528) in
+  let over = span-of (bytes/new 65529) in
+  let none = no-bytes () in
+  Cons (outcome "an Init built" (Cons (expect-text "bytes" (written (Cons (init-of False 1 id none) Nil)) "0109312030ff14") Nil))
+  (Cons (outcome "an Open built, in a stream" (Cons (expect-text "bytes" (framed (Cons (OpenMessage (plain-open (id-of "aa"))) Nil)) "0600420aac0201aa") Nil))
+  (Cons (outcome "the longest cookie"
+    (Cons (expect-i64 "bytes" (length-of (OpenMessage (plain-open fits))) 65535)
+    (Cons (expect-i64 "a byte more" (length-of (OpenMessage (plain-open over))) (-8)) Nil)))
+  (Cons (unwritable "a cookie in an InitSyn" (init-of False 1 id big) 10)
+  (Cons (unwritable "a cookie of 65536" (init-of True 1 id big) 8)
+  (Cons (unwritable "role 3" (init-of False 3 id none) 10)
+  (Cons (unwritable "no identifier" (init-of False 1 none none) 10)
+  (Cons (unwritable "an identifier ending in 0" (init-of False 1 (id-of "2000") none) 10)
+  (Cons (unwritable "a span past its buffer" (OpenMessage (plain-open (Span { sbytes = unhex "aabb", sfrom = 1, slen = 2 }))) 10)
+  (Cons (unwritable "a body that is not its header's" (KeepAlive (Cons (ext 39 Empty) Nil)) 10)
+  (Cons (unwritable "an extension that must be known" (KeepAlive (Cons (ext 17 Empty) Nil)) 7)
+  (Cons (unwritable "a reason past a byte" (CloseMessage (Close { cwhole = True, creason = 256, cexts = Nil })) 10) Nil)))))))))))
+
+length-of: Message -> I64
+length-of m = case write-message m of
+  Ok w -> bytes/len-i64 w
+  Err e -> wrapping-sub-i64 0 (error-code e)

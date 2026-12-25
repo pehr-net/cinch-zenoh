@@ -1,0 +1,16 @@
+-- | False terminates: zenoh/read.cinch's `extensions-from` going on from an extension without
+-- taking a step from `k`.
+
+import data/bytes as bytes
+import data/core
+
+#[decreases(k)]
+extensions-from: Bytes -> I64 -> Nat -> I64
+extensions-from b p k =
+  if k == 0 then -1
+    else if 0 <= p && p < bytes/len-i64 b then
+      if u8-to-i64 (bytes/get-u8-at b p) < 128 then p else extensions-from b (wrapping-add-i64 p 1) k
+    else -1
+
+main: [IO] Int
+main = if eq-i64 (extensions-from (bytes/new 4) 0 4) 0 then 0 else 1

@@ -1,0 +1,149 @@
+-- | The transport messages two Zenoh nodes exchange to open a session, keep it and close it, and
+-- the reasons bytes or a message are refused.
+--
+-- Upstream (upstream.json): zenoh 1.10.2 at cc8398026, commons/zenoh-protocol/src/transport/
+-- (init.rs, open.rs, close.rs, keepalive.rs, mod.rs) and common/extension.rs, whose layouts,
+-- names and numbers these follow.
+--
+-- A number of 64 bits is the `I64` with its bits, so one of 2^63 or more reads as negative.
+
+import data/bytes as bytes
+import data/core
+
+export Span (..), Body (..), Ext (..), Init (..), Open (..), Close (..), Message (..)
+export ZenohError (..), error-code, error-of, error-text
+export span-of, no-bytes, find-ext, default-resolution, default-batch, max-message
+
+-- | The `slen` bytes of `sbytes` from `sfrom`: a span of the input when it was read.
+data Span = { sbytes: Bytes, sfrom: I64, slen: I64 }
+
+-- | What an extension carries: nothing, a number or bytes.
+data Body
+  | Empty
+  | Number I64
+  | Buffer Span
+
+-- | An extension: its header without the bit that says another follows. Bits 0 to 3 are its
+-- number, bit 4 is set when a reader that does not know it must refuse the message, and bits 5
+-- and 6 are the kind of body: 0 nothing, 1 a number, 2 bytes. So QoS, number 1 and no body, is
+-- 1, and the patch version, number 7 and a number, is 39.
+data Ext = { eheader: I64, ebody: Body }
+
+-- | InitSyn, or InitAck when `iack`. `irole` is 0 for a router, 1 a peer, 2 a client. `iid` is
+-- the sender's identifier: 1 to 16 bytes, the last one not 0. `iresolution` holds the width of
+-- frame numbers in bits 0 and 1 and that of request numbers in bits 2 and 3: 0, 1, 2 and 3 for
+-- 8, 16, 32 and 64 bits. `ibatch` is the largest batch the sender takes. `icookie` is sent in
+-- an InitAck only, and is empty in an InitSyn.
+data Init = { iack: Bool, iversion: I64, irole: I64, iid: Span, iresolution: I64, ibatch: I64, icookie: Span, iexts: List Ext }
+
+-- | OpenSyn, or OpenAck when `oack`. The lease is `olease` seconds when `oseconds`, else
+-- milliseconds. `osn` is the first frame number the sender will use. `ocookie` is sent in an
+-- OpenSyn only: the one its InitAck brought.
+data Open = { oack: Bool, oseconds: Bool, olease: I64, osn: I64, ocookie: Span, oexts: List Ext }
+
+-- | `cwhole` closes the whole session, and not only the link the message came by. `creason` is
+-- upstream's number for why: 0 generic, 1 unsupported, 2 invalid, 3 too many sessions, 4 too
+-- many links, 5 expired, 6 unresponsive, 7 a connection to itself; others may come.
+data Close = { cwhole: Bool, creason: I64, cexts: List Ext }
+
+data Message
+  | InitMessage Init
+  | OpenMessage Open
+  | CloseMessage Close
+  | KeepAlive (List Ext)
+
+-- | Why bytes were refused, or a message could not be written:
+--
+-- - `Truncated`: a message, a batch or a length in one runs past the bytes there are;
+-- - `UnknownKind`: a message number Zenoh does not define;
+-- - `NotCovered`: a message Zenoh defines and this library does not read: OAM, Frame, Fragment
+--   or Join, or a network message, numbered 25 to 31, which a low-latency link carries with no
+--   Frame around it. The bytes may be a good message;
+-- - `BadRole`, `ZeroId`, `ReservedBody`: a role of 3, an identifier of zeros only, and an
+--   extension whose body is of the fourth kind, which has no meaning;
+-- - `MandatoryExtension`: an extension marked as one a reader must know, and none is known;
+-- - `TooLong`: a cookie of more than 65535 bytes in an InitAck, or a message or a batch that
+--   comes to more than that when written;
+-- - `EmptyBatch`: a batch with no message in it;
+-- - `BadField`: a message to write whose field is out of its range. Reading never gives it.
+data ZenohError
+  | Truncated
+  | UnknownKind
+  | NotCovered
+  | BadRole
+  | ZeroId
+  | ReservedBody
+  | MandatoryExtension
+  | TooLong
+  | EmptyBatch
+  | BadField
+
+-- | The number each refusal goes by outside Cinch (cinch-zenoh.cinch); 1 to 10.
+error-code: ZenohError -> I64
+error-code e = case e of
+  Truncated -> 1
+  UnknownKind -> 2
+  NotCovered -> 3
+  BadRole -> 4
+  ZeroId -> 5
+  ReservedBody -> 6
+  MandatoryExtension -> 7
+  TooLong -> 8
+  EmptyBatch -> 9
+  BadField -> 10
+
+-- | The refusal with number `n`; any other number reads as `Truncated`.
+error-of: I64 -> ZenohError
+error-of n =
+  if n == 2 then UnknownKind
+    else if n == 3 then NotCovered
+    else if n == 4 then BadRole
+    else if n == 5 then ZeroId
+    else if n == 6 then ReservedBody
+    else if n == 7 then MandatoryExtension
+    else if n == 8 then TooLong
+    else if n == 9 then EmptyBatch
+    else if n == 10 then BadField
+    else Truncated
+
+error-text: ZenohError -> String
+error-text e = case e of
+  Truncated -> "the input ends early"
+  UnknownKind -> "no Zenoh message has this number"
+  NotCovered -> "a Zenoh message this library does not read"
+  BadRole -> "role 3 is reserved"
+  ZeroId -> "an identifier of zeros only"
+  ReservedBody -> "an extension's body is of the reserved kind"
+  MandatoryExtension -> "an extension that must be understood is not known"
+  TooLong -> "longer than 65535 bytes"
+  EmptyBatch -> "a batch with no message in it"
+  BadField -> "a field is out of its range"
+
+-- | All of `b`.
+span-of: Bytes -> Span
+span-of b = Span { sbytes = b, sfrom = 0, slen = bytes/len-i64 b }
+
+no-bytes: Unit -> Span
+no-bytes _ = span-of (bytes/new 0)
+
+-- | The body of the last extension with header `h`: a message may bring one twice, and
+-- upstream's reader keeps the last.
+find-ext: I64 -> List Ext -> Option Body
+find-ext h es = find-from h es None
+
+find-from: I64 -> List Ext -> Option Body -> Option Body
+find-from h es found = case es of
+  Nil -> found
+  Cons e rest -> find-from h rest (if eq-i64 e.eheader h then Some e.ebody else found)
+
+-- | What an Init that states no sizes means: 32-bit frame and request numbers, and batches of up
+-- to 65535 bytes.
+default-resolution: I64
+default-resolution = 10
+
+default-batch: I64
+default-batch = 65535
+
+-- | The most bytes a message may come to, and the most a batch may.
+max-message: I64
+max-message = 65535

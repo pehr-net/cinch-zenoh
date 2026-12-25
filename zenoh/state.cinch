@@ -1,0 +1,82 @@
+-- | Where a pass over a batch stands, held in 16 bytes updated in place so that no step
+-- allocates: the position, or minus the code of the first refusal (zenoh/message `error-code`),
+-- and where the bytes it may read end. cinch-cbor's cbor/state, its pattern copied.
+
+import data/bool as bool
+import data/bytes as bytes
+import data/core
+import zenoh/access
+import zenoh/message
+
+export state-new, at, left, fine, refuse, refusal, take-u8, take-le16, take-span
+export counter, counted, count
+
+-- | Over the `n` bytes of `b` from `from`; refused when `b` does not hold them.
+state-new: Bytes -> I64 -> I64 -> Bytes
+state-new b from n =
+  let c = bytes/new 16 in
+  let _ = store-le64 c 0 from in
+  let _ = store-le64 c 8 (wrapping-add-i64 from n) in
+  let _ = if held b from n then () else store-le64 c 0 (-1) in
+  c
+
+at: Bytes -> I64
+at c = load-le64 c 0
+
+-- | The bytes not yet read; meaningful only while nothing is refused.
+left: Bytes -> I64
+left c = wrapping-sub-i64 (load-le64 c 8) (at c)
+
+-- | Whether nothing has been refused.
+fine: Bytes -> Bool
+fine c = 0 <= at c
+
+-- | Refuse for the reason `e`, unless something was refused before.
+refuse: Bytes -> ZenohError -> Unit
+refuse c e = if fine c then store-le64 c 0 (wrapping-sub-i64 0 (error-code e)) else ()
+
+-- | The first refusal.
+refusal: Bytes -> ZenohError
+refusal c = error-of (wrapping-sub-i64 0 (at c))
+
+-- | Move past `n` bytes, and say whether that was possible.
+step: Bytes -> I64 -> Bool
+step c n =
+  if not (fine c) then False
+    else if n < 0 || left c < n then let _ = refuse c Truncated in False
+    else let _ = store-le64 c 0 (wrapping-add-i64 (at c) n) in True
+
+-- | The next byte; 0 once anything is refused.
+take-u8: Bytes -> Bytes -> I64
+take-u8 b c = let p = at c in if step c 1 then load-u8 b p else 0
+
+-- | The next two bytes, little-endian.
+take-le16: Bytes -> Bytes -> I64
+take-le16 b c = let p = at c in if step c 2 then load-le16 b p else 0
+
+-- | The next `n` bytes, none of them copied; empty once anything is refused. `n` is a claim from
+-- the input, so one the bytes left cannot fill is `Truncated` before anything is kept for it.
+take-span: Bytes -> Bytes -> I64 -> Span
+take-span b c n =
+  let p = at c in
+  if step c n then Span { sbytes = b, sfrom = p, slen = n } else Span { sbytes = b, sfrom = 0, slen = 0 }
+
+-- Counting what will be written -------------------------------------------------------
+
+-- | A state that counts bytes from 0 and has room for a batch of the greatest length.
+counter: Unit -> Bytes
+counter _ =
+  let c = bytes/new 16 in
+  let _ = store-le64 c 8 max-message in
+  c
+
+-- | The bytes counted; meaningful only while nothing is refused.
+counted: Bytes -> I64
+counted c = at c
+
+-- | Count `n` bytes more; `TooLong` when they pass the greatest length.
+count: Bytes -> I64 -> Unit
+count c n =
+  if not (fine c) then ()
+    else if n < 0 || left c < n then refuse c TooLong
+    else store-le64 c 0 (wrapping-add-i64 (at c) n)
