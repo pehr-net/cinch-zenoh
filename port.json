@@ -106,7 +106,7 @@
      "parser/no-fault"
     ],
     "tested": "nothing",
-    "note": "every recursion in zenoh/ is a tail call, read from the source"
+    "note": "every recursion in zenoh/ is a last call in the source, which does not show that the compiled code keeps no frame a step"
    },
    "platform": {
     "assumed": "64-bit Linux",

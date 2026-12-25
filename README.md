@@ -10,20 +10,21 @@ project. Where this library misreads a message, the bug is ours.
 
 ## Status
 
-As of 2026-12-25 **nothing here has been compiled, tested or proved.** The reader, the writer, their tests,
-the claims with the false programs that must be refused, and the functions for Rust and Python are written.
-The comparison with other implementations is not written. Until a build has passed, read every claim below
-as what is meant to be shown, and do not depend on this library.
+As of 2026-12-25 the reader and the writer build with Stage 3, Cinch's self-hosted compiler, and pass their
+67 tests. **Nothing is proved yet, and it has not been compared with another implementation.** The claims,
+with the false programs that must be refused, and the functions for Rust and Python are written and have
+not been run; the comparison is not written. The tests' bytes were worked out by hand from upstream's
+source, so a misreading of it could be in both. Do not depend on this library yet.
 
 ## Scope
 
 | Message | Number | What it is for | State |
 | --- | --- | --- | --- |
-| InitSyn, InitAck | 1 | Say who a node is, what sizes it takes, and hand over a cookie | Read and written, never compiled |
-| OpenSyn, OpenAck | 2 | Return the cookie, and agree a lease and a first frame number | Read and written, never compiled |
-| Close | 3 | End a link or a session, with a reason | Read and written, never compiled |
-| KeepAlive | 4 | Hold a lease when there is nothing else to send | Read and written, never compiled |
-| The length before a batch | | Two bytes, little-endian, where the link is a stream such as TCP | Read and written, never compiled |
+| InitSyn, InitAck | 1 | Say who a node is, what sizes it takes, and hand over a cookie | Read and written, tested |
+| OpenSyn, OpenAck | 2 | Return the cookie, and agree a lease and a first frame number | Read and written, tested |
+| Close | 3 | End a link or a session, with a reason | Read and written, tested |
+| KeepAlive | 4 | Hold a lease when there is nothing else to send | Read and written, tested |
+| The length before a batch | | Two bytes, little-endian, where the link is a stream such as TCP | Read and written, tested |
 
 ### Not covered
 
