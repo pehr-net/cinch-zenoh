@@ -15,9 +15,13 @@ As of 2026-12-25 the reader and the writer build with Stage 3, Cinch's self-host
 in one call does not end a caller's process whose stack is 2 MiB. Proved, over the whole of the reader and
 the writer: every byte access is in bounds, no input reaches a trap, and every loop ends; and that an
 integer written reads back as itself. Running out of memory or stack is outside these claims, and whole
-messages reading back as written is tested, not proved. **It has not been compared with another
-implementation.** The bytes in the tests and the cases were worked out by hand from upstream's source, so a
-misreading of it could be in both. Do not depend on this library yet.
+messages reading back as written is tested, not proved.
+
+Zenoh's own codec (the `zenoh-codec` crate 1.10.2) read the same 240,034 batches and agreed on every one: it
+accepts and refuses the same ones, and reads the same messages from what this library writes again
+(`conformance/result.json`). **No implementation written apart from it has judged this library yet**, and
+this library follows that crate's source, so it shows that the port is faithful, not that the crate is right.
+Do not depend on this library yet.
 
 ## Scope
 
@@ -67,7 +71,7 @@ message has no place for one, an identifier ending in 0, more than 65535 bytes.
 
 ## Where it differs from others
 
-Read from the two sources at their pins; neither has been run beside this library yet.
+Read from the two sources at their pins. zenoh-codec has been run beside this library; zenoh-pico has not.
 
 | Input | Here | zenoh 1.10.2 (Rust) | zenoh-pico 1.10.2 (C) |
 | --- | --- | --- | --- |
@@ -79,20 +83,21 @@ Read from the two sources at their pins; neither has been run beside this librar
 | The patch version, above 255 | Kept whole | Cut to 8 bits | Cut to 8 bits |
 | A lease in milliseconds that is whole seconds | Written as it is | Written in seconds | Written as it is |
 
-That zeros at an identifier's end are no part of it is how the `uhlc` crate, which upstream uses for
-identifiers, is understood to work. That crate has not been read; running upstream will settle it.
+Zeros at an identifier's end are no part of it: zenoh-codec reads `ff 00` as the identifier this library does.
 
 ## Checks
 
 - `tests/session.cinch`: each message's bytes by hand from upstream's layouts, each refusal by its code,
   integers at both edges of every length, and messages built, written and compared.
 - `conformance/routes/`: the cases both packages are called with, written by `conformance/route-cases.py`.
-- **Next: a judge.** zenoh-pico is written by hand in C and shares no code with the Rust crates, so it can say
-  whether this port is right, and `zenoh-codec` whether it is faithful. Both are fetched at their pins and
-  neither is part of this repository. Each will be given the same messages, good and damaged, and every
-  disagreement listed with what upstream's layout says of it. They come from one project, so a mistake in
-  the layout they share would pass both. The Python package `eclipse-zenoh` runs the Rust crates, so it is no
-  judge, and only something to compare speed with.
+- `run.py conformance`: this library against `zenoh-codec`, over the cases above, batches of the crate's own
+  random messages, the same with one byte changed, added, taken out or cut off, and 200,000 of random bytes
+  that begin as a session message does. **Not compared:** the reason for a refusal, except "not read here"; an
+  extension that crate does not know, which it drops; and the bits of a frame number above the 32 it keeps.
+- **Next: a second judge.** zenoh-pico is written by hand in C and shares no code with the Rust crates, so it can
+  say whether the layout was read rightly. Both come from one project, so a mistake in the layout they share
+  would pass both. The Python package `eclipse-zenoh` runs the Rust crates, so it is no judge, and only
+  something to compare speed with.
 
 ## Claims proved
 
@@ -122,13 +127,13 @@ Counted by feature, so roughly, against the Rust crates zenoh-protocol and zenoh
 | | of all features |
 |---|---|
 | Code | 19% (13 of 67) |
-| Tests | 0% (0 of 67) |
+| Tests | 16% (11 of 67) |
 | Proved in bounds | 19% (13 of 67) |
 | Proved never to trap | 19% (13 of 67) |
 | Proved to end | 19% (13 of 67) |
 | Proved right | 0% (0 of 67) |
 
-Code: we have it, for a program in Cinch; what Rust and Python can call is said elsewhere on this page. Tests: its answers were compared with the reference or an official test set. The three proofs of safety are counted apart: in bounds (every read and write by index stays inside its buffer), never to trap, and always to end. All three hold of 19% (13 of 67), which is the one figure the results page gives. Proved right: that it gives the right answer is proved. A function with no read by index, or nothing that can trap, is ticked only where a claim covers it, and a type or a constant has nothing to prove and is not. Computed from the committed list and results, never typed in.
+Code: we have it, for a program in Cinch; what Rust and Python can call is said elsewhere on this page. Tests: its answers were compared with the reference or an official test set. The three proofs of safety are counted apart: in bounds (every read and write by index stays inside its buffer), never to trap (running out of memory or stack is not counted as one), and always to end. All three hold of 19% (13 of 67), which is the one figure the results page gives. Proved right: that it gives the right answer is proved. A proof is of the port's own code: what that calls in the standard library is outside it, unless the claim says otherwise. A function with no read by index, or nothing that can trap, is ticked only where a claim covers it, and a type or a constant has nothing to prove and is not. Computed from the committed list and results, never typed in.
 
 **Not written yet:** `Session: Frame`, `Session: Fragment`, `Session: Join`, `Session: OAM`, `Session: the low-latency form of a message`, `Scouting: Scout`, `Scouting: Hello`, `Network: Push`, `Network: Request`, `Network: Response`, `Network: ResponseFinal`, `Network: Interest`, `Network: OAM`, `Network: DeclareKeyExpr and UndeclareKeyExpr`, `Network: DeclareSubscriber and UndeclareSubscriber`, `Network: DeclareQueryable and UndeclareQueryable`, `Network: DeclareToken and UndeclareToken`, `Network: DeclareFinal`, `Data: Put`, `Data: Del`, `Data: Query`, `Data: Reply`, `Data: Err`, `Batches: network messages gathered under one Frame, with the latest numbers`, `Extensions of network messages: quality of service: priority, congestion control, express`, `Extensions of network messages: timestamp`, `Extensions of network messages: node`, `Extensions of network messages: stack of timestamps`, `Extensions of network messages: responder`, `Extensions of network messages: target, budget and timeout of a request`, `Extensions of data messages: source`, `Extensions of data messages: attachment`, `Extensions of data messages: shared memory`, `Extensions of data messages: value of a query`, `Values: integers held to 8, 16 or 32 bits`, `Values: byte slices and buffers of several slices`, `Values: text`, `Values: key expressions on the wire`, `Values: encodings`, `Values: timestamps`, `Values: locators and endpoints`, `Values: parameters`, `Values: priority, reliability and channels`, `Values: regions and bounds`.
 

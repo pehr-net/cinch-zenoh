@@ -52,28 +52,43 @@ fn next(rest: &mut &[u8]) -> Next {
     }
 }
 
-/// How the answer fares, by the section of the result it counts in.
-fn judge(batch: &[u8], answer: &[u8]) -> Result<&'static str, (&'static str, String)> {
-    let (accepts, writes, out) = (answer[0], answer[1], &answer[2..]);
-    let (mut rest, mut again) = (batch, out);
+/// The messages of a batch, up to its end or to what the codec does not read there.
+fn read(mut rest: &[u8]) -> (Vec<TransportMessage>, Next) {
+    let mut all = Vec::new();
     loop {
         match next(&mut rest) {
-            Next::Elsewhere if accepts == NOT_READ_HERE => return Ok("not read here"),
-            Next::Elsewhere => return Err(("not read here", format!("code {accepts}"))),
-            Next::Refused if accepts != 0 => return Ok("refused"),
-            Next::Refused => return Err(("refused", "accepted here".into())),
-            Next::End if batch.is_empty() && accepts != 0 => return Ok("refused"),
-            _ if accepts != 0 => return Err(("accepted", format!("refused here with {accepts}"))),
-            _ if writes == TOO_LONG && batch.len() > LONGEST => return Ok("accepted, too long to write"),
-            _ if writes != 0 => return Err(("accepted", format!("not written here: {writes}"))),
-            Next::End if again.is_empty() => return Ok("accepted"),
-            Next::End => return Err(("accepted", "more written than read".into())),
-            Next::Message(m) => match next(&mut again) {
-                Next::Message(w) if m == w => {}
-                Next::Message(w) => return Err(("accepted", format!("read as {m:?}, written as {w:?}"))),
-                _ => return Err(("accepted", "what was written is refused".into())),
-            },
+            Next::Message(m) => all.push(*m),
+            stop => return (all, stop),
         }
+    }
+}
+
+/// How the answer fares, by the section of the result it counts in. The codec's verdict is on the
+/// whole batch: a good message before a bad one is a batch refused.
+fn judge(batch: &[u8], answer: &[u8]) -> Result<&'static str, (&'static str, String)> {
+    let (accepts, writes, out) = (answer[0], answer[1], &answer[2..]);
+    let (messages, stop) = read(batch);
+    match stop {
+        Next::Elsewhere if accepts == NOT_READ_HERE => return Ok("not read here"),
+        Next::Elsewhere => return Err(("not read here", format!("code {accepts}"))),
+        Next::Refused if accepts != 0 => return Ok("refused"),
+        Next::Refused => return Err(("refused", "accepted here".into())),
+        _ if batch.is_empty() && accepts != 0 => return Ok("refused"),
+        _ if accepts != 0 => return Err(("accepted", format!("refused here with {accepts}"))),
+        _ if writes == TOO_LONG && batch.len() > LONGEST => return Ok("accepted, too long to write"),
+        _ if writes != 0 => return Err(("accepted", format!("not written here: {writes}"))),
+        _ => {}
+    }
+    let (again, stop) = read(out);
+    if !matches!(stop, Next::End) {
+        return Err(("accepted", "what was written is refused".into()));
+    }
+    if messages.len() != again.len() {
+        return Err(("accepted", format!("{} messages read, {} written", messages.len(), again.len())));
+    }
+    match messages.iter().zip(&again).find(|(m, w)| m != w) {
+        None => Ok("accepted"),
+        Some((m, w)) => Err(("accepted", format!("read as {m:?}, written as {w:?}"))),
     }
 }
 
