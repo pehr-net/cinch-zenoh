@@ -52,7 +52,7 @@
    "script": "steps/cinch.sh"
   },
   "conformance": {
-   "help": "this library judged by Zenoh's own codec over fixed and random batches; the counts into conformance/result.json; argument: the optimisation level (2)",
+   "help": "this library judged by Zenoh's own codec and by zenoh-pico over fixed and random batches, and each judge by false copies; the counts into conformance/result.json; argument: the optimisation level (2)",
    "sandbox": "build",
    "script": "steps/conformance.sh",
    "bring_back": [
