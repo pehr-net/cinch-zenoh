@@ -9,7 +9,8 @@
   "tests",
   "proofs",
   "cinch-zenoh.cinch",
-  "conformance/routes",
+  "conformance",
+  "testee.cinch",
   "package.toml",
   "LICENSE",
   "NOTICE",
@@ -50,8 +51,20 @@
    "sandbox": "build",
    "script": "steps/cinch.sh"
   },
+  "conformance": {
+   "help": "this library judged by Zenoh's own codec over fixed and random batches; the counts into conformance/result.json; argument: the optimisation level (2)",
+   "sandbox": "build",
+   "script": "steps/conformance.sh",
+   "bring_back": [
+    {
+     "from": "result.json",
+     "to": "conformance/result.json",
+     "as": "file"
+    }
+   ]
+  },
   "fetch": {
-   "help": "the upstreams conformance judges by, at their pins; runs none of them",
+   "help": "the upstreams at their pins and the judge's crates; runs none of them",
    "sandbox": "fetch",
    "script": "steps/fetch.sh"
   }

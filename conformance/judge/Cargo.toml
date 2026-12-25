@@ -1,0 +1,17 @@
+# Zenoh's own reader and writer, the judge of `run.py conformance` (steps/conformance.sh). A
+# program of the test machines only: nothing here ships in this port's packages.
+[package]
+name = "zenoh-judge"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+# Standalone: not part of any enclosing workspace.
+[workspace]
+
+# EPL-2.0 OR Apache-2.0, taken under Apache-2.0: the crates of zenoh 1.10.2, upstream.json's
+# version. `test` gives the crate's own random messages.
+[dependencies]
+zenoh-buffers = "=1.10.2"
+zenoh-codec = "=1.10.2"
+zenoh-protocol = { version = "=1.10.2", features = ["test"] }

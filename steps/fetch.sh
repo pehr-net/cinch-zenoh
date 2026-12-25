@@ -1,4 +1,5 @@
-# The upstreams the port follows and is judged by, each at upstream.json's commit; runs none of them
+# The upstreams the port follows and is judged by, each at upstream.json's commit, and the
+# judge's crates; runs none of them
 # (port.json, step "fetch", in the fetch sandbox).
 set -e
 python3 -I -c '
@@ -14,3 +15,7 @@ for k, u in json.load(open("upstream.json"))["upstreams"].items():
   git -C "$dir" log -1 --format="$name %H %cs"
   du -sh "$dir" | cut -f1
 done
+# The judge's crates. Its lock is committed; without one it is made and printed, to be committed.
+judge=conformance/judge
+[ -e $judge/Cargo.lock ] || { cargo generate-lockfile --quiet --manifest-path $judge/Cargo.toml; echo "BEGIN LOCK"; cat $judge/Cargo.lock; echo "END LOCK"; }
+cargo fetch --locked --quiet --manifest-path $judge/Cargo.toml

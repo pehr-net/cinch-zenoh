@@ -1,0 +1,78 @@
+-- | The testee Zenoh's own codec judges (conformance/judge): it reads batches from stdin, each a
+-- little-endian `u32` length and that many bytes, until stdin ends, and answers each on stdout the
+-- same way. An answer's first byte is 0 when the batch is accepted, or the code of its refusal
+-- (cinch-zenoh.cinch); the second the same for writing it again; the rest is what was written.
+-- Run by `run.py conformance` (steps/conformance.sh).
+
+import data/bytes as bytes
+import data/core
+import data/machine (bit-and-i64, bit-or-i64)
+import data/path as path
+import data/result
+import effect/file
+import zenoh/access
+import zenoh/message
+import zenoh/read
+import zenoh/write
+
+-- | The two codes and `out`, as one record.
+record: I64 -> I64 -> Bytes -> Bytes
+record accepts writes out =
+  let n = bytes/len-i64 out in
+  let head = bytes/new 6 in
+  let size = wrapping-add-i64 n 2 in
+  let _ = store-u8 head 0 (bit-and-i64 size 255) in
+  let _ = store-u8 head 1 (bit-and-i64 (wrapping-shr-i64 size 8) 255) in
+  let _ = store-u8 head 2 (bit-and-i64 (wrapping-shr-i64 size 16) 255) in
+  let _ = store-u8 head 3 0 in
+  let _ = store-u8 head 4 accepts in
+  let _ = store-u8 head 5 writes in
+  bytes/append head out
+
+answer: Bytes -> Bytes
+answer batch = case read-batch (span-of batch) of
+  Err e -> record (error-code e) (error-code e) (bytes/new 0)
+  Ok ms -> case write-batch ms of
+    Err e -> record 0 (error-code e) (bytes/new 0)
+    Ok w -> record 0 0 w
+
+-- | Exactly `n` bytes from `f` after those in `have`, or fewer when the input ends first. `k`
+-- bounds the reads.
+#[decreases(k)]
+read-exact: File -> Bytes -> I64 -> Nat -> [IO] Bytes
+read-exact f have n k =
+  let left = wrapping-sub-i64 n (bytes/len-i64 have) in
+  if left <= 0 || k == 0 then have
+    else do
+      got <- file/read f (wrapping-i64-to-u64 left)
+      case got of
+        Err _ -> have
+        Ok b -> if eq-i64 (bytes/len-i64 b) 0 then have else read-exact f (bytes/append have b) n (k - 1)
+
+-- | Answer batches from `input` on `output` until the input ends; `k` bounds them.
+#[decreases(k)]
+serve: File -> File -> Nat -> [IO] Int
+serve input output k =
+  if k == 0 then 0
+    else do
+      head <- read-exact input (bytes/new 0) 4 64
+      if bytes/len-i64 head < 4 then 0
+        else do
+          let n = bit-or-i64 (load-le16 head 0) (wrapping-shl-i64 (load-le16 head 2) 16)
+          batch <- read-exact input (bytes/new 0) n 1048576
+          if bytes/len-i64 batch < n then 1
+            else do
+              wrote <- file/write output (answer batch)
+              case wrote of
+                Err _ -> 2
+                Ok _ -> serve input output (k - 1)
+
+main: [IO] Int
+main = do
+  input <- file/open (path/from-string "/dev/stdin")
+  output <- file/open-flags (path/from-string "/dev/stdout") open-flag-write 0
+  case input of
+    Err _ -> 4
+    Ok i -> case output of
+      Err _ -> 5
+      Ok o -> serve i o 1000000000

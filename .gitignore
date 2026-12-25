@@ -16,3 +16,6 @@ __pycache__/
 /scratch/*
 !/scratch/README.md
 !/scratch/CACHEDIR.TAG
+
+# Rust build output of conformance/judge, should one ever be made here (it is built on the VM only).
+/conformance/judge/target/
