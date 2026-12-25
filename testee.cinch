@@ -7,6 +7,7 @@
 import data/bytes as bytes
 import data/core
 import data/machine (bit-and-i64, bit-or-i64)
+import data/nat as nat
 import data/path as path
 import data/result
 import effect/file
@@ -15,9 +16,28 @@ import zenoh/message
 import zenoh/read
 import zenoh/write
 
--- | The two codes and `out`, as one record.
-record: I64 -> I64 -> Bytes -> Bytes
-record accepts writes out =
+-- | The bytes of `a`, then those of `b`.
+joined: Bytes -> Bytes -> Bytes
+joined a b =
+  let out = bytes/new (bytes/len a + bytes/len b) in
+  let _ = copy-bytes out 0 a 0 (bytes/len-i64 a) in
+  let _ = copy-bytes out (bytes/len-i64 a) b 0 (bytes/len-i64 b) in
+  out
+
+-- | Copy `n` bytes of `src` from `si` to `dst` at `di`; nothing when either range falls outside its
+-- buffer. Copied from cinch-protobuf (protobuf/wire at 9932308).
+copy-bytes: Bytes -> I64 -> Bytes -> I64 -> I64 -> Unit
+copy-bytes dst di src si n =
+  if 0 <= di && 0 <= si && 0 <= n then
+      let dn = nat/from-i64 di in
+      let sn = nat/from-i64 si in
+      let nn = nat/from-i64 n in
+      if dn + nn <= bytes/len dst && sn + nn <= bytes/len src then bytes/copy-range dst src dn sn nn else ()
+    else ()
+
+-- | The two codes and `out`, framed by their length.
+framed: I64 -> I64 -> Bytes -> Bytes
+framed accepts writes out =
   let n = bytes/len-i64 out in
   let head = bytes/new 6 in
   let size = wrapping-add-i64 n 2 in
@@ -27,14 +47,14 @@ record accepts writes out =
   let _ = store-u8 head 3 0 in
   let _ = store-u8 head 4 accepts in
   let _ = store-u8 head 5 writes in
-  bytes/append head out
+  joined head out
 
 answer: Bytes -> Bytes
 answer batch = case read-batch (span-of batch) of
-  Err e -> record (error-code e) (error-code e) (bytes/new 0)
+  Err e -> framed (error-code e) (error-code e) (bytes/new 0)
   Ok ms -> case write-batch ms of
-    Err e -> record 0 (error-code e) (bytes/new 0)
-    Ok w -> record 0 0 w
+    Err e -> framed 0 (error-code e) (bytes/new 0)
+    Ok w -> framed 0 0 w
 
 -- | Exactly `n` bytes from `f` after those in `have`, or fewer when the input ends first. `k`
 -- bounds the reads.
@@ -47,7 +67,7 @@ read-exact f have n k =
       got <- file/read f (wrapping-i64-to-u64 left)
       case got of
         Err _ -> have
-        Ok b -> if eq-i64 (bytes/len-i64 b) 0 then have else read-exact f (bytes/append have b) n (k - 1)
+        Ok b -> if eq-i64 (bytes/len-i64 b) 0 then have else read-exact f (joined have b) n (k - 1)
 
 -- | Answer batches from `input` on `output` until the input ends; `k` bounds them.
 #[decreases(k)]
