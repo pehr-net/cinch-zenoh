@@ -113,3 +113,33 @@ message's fields from either language is not offered yet.
 ## Licence
 
 Apache-2.0 (`LICENSE`). `NOTICE` credits Eclipse Zenoh and names what was copied from our own ports.
+
+## Feature coverage
+
+<!-- coverage:begin -->
+Counted by feature, so roughly, against the Rust crates zenoh-protocol and zenoh-codec 1.10.2: 67 public features.
+
+| | of all features |
+|---|---|
+| Code | 19% (13 of 67) |
+| Tests | 0% (0 of 67) |
+| Proved safe | 19% (13 of 67) |
+| Proved right | 0% (0 of 67) |
+
+Code: we have it, for a program in Cinch; what Rust and Python can call is said elsewhere on this page. Tests: its answers were compared with the reference or an official test set. Proved safe: at least one of staying in bounds, never trapping and always ending is proved of it. Proved right: that it gives the right answer is proved. A type or a constant has nothing to prove, and is not ticked. Computed from the committed list and results, never typed in.
+
+**Not written yet:** `Session: Frame`, `Session: Fragment`, `Session: Join`, `Session: OAM`, `Session: the low-latency form of a message`, `Scouting: Scout`, `Scouting: Hello`, `Network: Push`, `Network: Request`, `Network: Response`, `Network: ResponseFinal`, `Network: Interest`, `Network: OAM`, `Network: DeclareKeyExpr and UndeclareKeyExpr`, `Network: DeclareSubscriber and UndeclareSubscriber`, `Network: DeclareQueryable and UndeclareQueryable`, `Network: DeclareToken and UndeclareToken`, `Network: DeclareFinal`, `Data: Put`, `Data: Del`, `Data: Query`, `Data: Reply`, `Data: Err`, `Batches: network messages gathered under one Frame, with the latest numbers`, `Extensions of network messages: quality of service: priority, congestion control, express`, `Extensions of network messages: timestamp`, `Extensions of network messages: node`, `Extensions of network messages: stack of timestamps`, `Extensions of network messages: responder`, `Extensions of network messages: target, budget and timeout of a request`, `Extensions of data messages: source`, `Extensions of data messages: attachment`, `Extensions of data messages: shared memory`, `Extensions of data messages: value of a query`, `Values: integers held to 8, 16 or 32 bits`, `Values: byte slices and buffers of several slices`, `Values: text`, `Values: key expressions on the wire`, `Values: encodings`, `Values: timestamps`, `Values: locators and endpoints`, `Values: parameters`, `Values: priority, reliability and channels`, `Values: regions and bounds`.
+
+**Partly written, and counted as not written:**
+
+- `Extensions of Init and Open: quality of service, of a session and a link`: kept as its number or its bytes, whose meaning is not read
+- `Extensions of Init and Open: shared memory`: kept as its number or its bytes, whose meaning is not read
+- `Extensions of Init and Open: authentication`: kept as its number or its bytes, whose meaning is not read
+- `Extensions of Init and Open: several links`: kept as its number or its bytes, whose meaning is not read
+- `Extensions of Init and Open: low latency`: kept as its number or its bytes, whose meaning is not read
+- `Extensions of Init and Open: compression`: kept as its number or its bytes, whose meaning is not read
+- `Extensions of Init and Open: patch`: kept as its number or its bytes, whose meaning is not read
+- `Extensions of Init and Open: region name`: kept as its number or its bytes, whose meaning is not read
+- `Extensions of Init and Open: remote bound`: kept as its number or its bytes, whose meaning is not read
+- `Values: resolution`: read and written as one number, its fields not told apart
+<!-- coverage:end -->
