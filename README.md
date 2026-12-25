@@ -17,11 +17,11 @@ the writer: every byte access is in bounds, no input reaches a trap, and every l
 integer written reads back as itself. Running out of memory or stack is outside these claims, and whole
 messages reading back as written is tested, not proved.
 
-Zenoh's own codec (the `zenoh-codec` crate 1.10.2) read the same 240,034 batches and agreed on every one: it
-accepts and refuses the same ones, and reads the same messages from what this library writes again
-(`conformance/result.json`). **No implementation written apart from it has judged this library yet**, and
-this library follows that crate's source, so it shows that the port is faithful, not that the crate is right.
-Do not depend on this library yet.
+Two other implementations read the same 240,034 batches, and what this library writes of them, and neither
+disagrees where the two can be compared (`conformance/result.json`): Zenoh's own codec, the Rust crate
+`zenoh-codec` 1.10.2, whose source this library follows, and **zenoh-pico 1.10.2, written apart from it in C**.
+zenoh-pico is laxer, and takes messages that this library and the Rust crate refuse; "Where it differs from
+others" lists them. Do not depend on this library yet.
 
 ## Scope
 
@@ -71,7 +71,7 @@ message has no place for one, an identifier ending in 0, more than 65535 bytes.
 
 ## Where it differs from others
 
-Read from the two sources at their pins. zenoh-codec has been run beside this library; zenoh-pico has not.
+Read from the two sources at their pins, and run beside this library (`run.py conformance`).
 
 | Input | Here | zenoh 1.10.2 (Rust) | zenoh-pico 1.10.2 (C) |
 | --- | --- | --- | --- |
@@ -79,6 +79,8 @@ Read from the two sources at their pins. zenoh-codec has been run beside this li
 | Extensions after a Close | Read | Read, and dropped | Not read: they are left where the next message would start |
 | An extension of the reserved kind | Refused | Refused | Taken as one without a body |
 | An identifier of zeros only | Refused | Refused | Accepted |
+| A role of 3 | Refused | Refused | Accepted |
+| A cookie above 65535 bytes in an InitAck | Refused | Refused | Accepted |
 | An extension sent twice | Both kept; `find-ext` gives the last | The last | The last, of the one kind it keeps |
 | The patch version, above 255 | Kept whole | Cut to 8 bits | Cut to 8 bits |
 | A lease in milliseconds that is whole seconds | Written as it is | Written in seconds | Written as it is |
@@ -90,14 +92,19 @@ Zeros at an identifier's end are no part of it: zenoh-codec reads `ff 00` as the
 - `tests/session.cinch`: each message's bytes by hand from upstream's layouts, each refusal by its code,
   integers at both edges of every length, and messages built, written and compared.
 - `conformance/routes/`: the cases both packages are called with, written by `conformance/route-cases.py`.
-- `run.py conformance`: this library against `zenoh-codec`, over the cases above, batches of the crate's own
-  random messages, the same with one byte changed, added, taken out or cut off, and 200,000 of random bytes
-  that begin as a session message does. **Not compared:** the reason for a refusal, except "not read here"; an
-  extension that crate does not know, which it drops; and the bits of a frame number above the 32 it keeps.
-- **Next: a second judge.** zenoh-pico is written by hand in C and shares no code with the Rust crates, so it can
-  say whether the layout was read rightly. Both come from one project, so a mistake in the layout they share
-  would pass both. The Python package `eclipse-zenoh` runs the Rust crates, so it is no judge, and only
-  something to compare speed with.
+- `run.py conformance`: this library against `zenoh-codec` and zenoh-pico, over the cases above, batches of the
+  crate's own random messages (new ones in each run), the same with one byte changed, added, taken out or cut
+  off, and 200,000 of random bytes that begin as a session message does. Each judge must agree on whether a
+  batch is good, and must read the same messages in what this library writes again. zenoh-pico's reading is
+  compared with every extension's header and body, and with frame numbers whole.
+- **Each judge is judged.** It is given false answers: a field, an extension or a message changed or left out, a
+  good batch refused, a bad one accepted. The run fails when a judge takes one it can see (22 of 22 refused).
+- **Not compared, and counted as skipped:** batches that hold a kind this library does not read; for zenoh-pico,
+  a batch from its first Close with extensions, which it does not read, and a batch it takes and this library
+  refuses, for a role of 3, an identifier of zeros, a reserved extension body or a cookie above 65535 bytes. The
+  Rust crate refuses every one of those too. The reason for any other refusal is not compared.
+- Both judges come from one project, so a mistake in the layout they share would pass both. The Python package
+  `eclipse-zenoh` runs the Rust crates, so it is no judge, and only something to compare speed with.
 
 ## Claims proved
 
@@ -127,7 +134,7 @@ Counted by feature, so roughly, against the Rust crates zenoh-protocol and zenoh
 | | of all features |
 |---|---|
 | Code | 19% (13 of 67) |
-| Tests | 16% (11 of 67) |
+| Tests | 17% (12 of 67) |
 | Proved in bounds | 19% (13 of 67) |
 | Proved never to trap | 19% (13 of 67) |
 | Proved to end | 19% (13 of 67) |

@@ -1,7 +1,7 @@
 //! This library judged by Zenoh's own codec, zenoh-codec.
 //!
 //!     zenoh-judge make FIXED BATCHES            the batches to read: FIXED's, then random ones
-//!     zenoh-judge check BATCHES ANSWERS RESULT  the testee's answers judged; the counts to RESULT
+//!     zenoh-judge check BATCHES ANSWERS SECTIONS  the testee's answers judged; the counts to SECTIONS
 //!
 //! A file of batches is records of a little-endian `u32` length and that many bytes. The testee
 //! (testee.cinch) answers each with a record whose first two bytes are its codes: whether it
@@ -70,7 +70,7 @@ fn judge(batch: &[u8], answer: &[u8]) -> Result<&'static str, (&'static str, Str
     let (messages, stop) = read(batch);
     match stop {
         Next::Elsewhere if accepts == NOT_READ_HERE => return Ok("not read here"),
-        Next::Elsewhere => return Err(("not read here", format!("code {accepts}"))),
+        Next::Elsewhere => return Err(("not read here, answered wrongly", format!("code {accepts}"))),
         Next::Refused if accepts != 0 => return Ok("refused"),
         Next::Refused => return Err(("refused", "accepted here".into())),
         _ if batch.is_empty() && accepts != 0 => return Ok("refused"),
@@ -186,25 +186,20 @@ fn check(batches: &[&[u8]], answers: &[&[u8]]) -> (bool, String) {
     for (kind, n) in &faults {
         println!("{n} faults: {kind}");
     }
-    let (passed, total) = sections.values().fold((0, 0), |a, s| (a.0 + s.0, a.1 + s.1));
+    // Only the kind of a batch not read here is known, and nothing in it is compared: it is skipped.
     let rows: Vec<String> = sections
         .iter()
-        .map(|(name, (passed, total))| format!("  \"{name}\": {{\n   \"passed\": {passed},\n   \"total\": {total}\n  }}"))
+        .map(|(name, (passed, total))| match *name {
+            "not read here" => format!("\"{name}\": {{\"skipped\": {total}}}"),
+            _ => format!("\"{name}\": {{\"passed\": {passed}, \"total\": {total}}}"),
+        })
         .collect();
     let whole = answers.len() == batches.len();
     if !whole {
         println!("{} batches, {} answers", batches.len(), answers.len());
     }
-    (
-        whole && passed == total,
-        format!(
-            "{{\n \"suite\": \"zenoh-codec 1.10.2, Zenoh's own reader and writer, over fixed and random batches\",\n \"passed\": {passed},\n \"total\": {},\n \"date\": \"{}\",\n \"port_commit\": \"{}\",\n \"sections\": {{\n{}\n }}\n}}\n",
-            batches.len().max(total),
-            std::env::var("JUDGE_DATE").unwrap_or_default(),
-            std::env::var("PORT_COMMIT").unwrap_or_default(),
-            rows.join(",\n")
-        ),
-    )
+    println!("zenoh-codec: {} faults", faults.values().sum::<usize>());
+    (whole && faults.is_empty(), format!("{{{}}}\n", rows.join(", ")))
 }
 
 fn main() -> Result<(), Box<dyn Error>> {
@@ -216,16 +211,15 @@ fn main() -> Result<(), Box<dyn Error>> {
             fs::write(batches, &out)?;
             println!("{} batches, {} bytes", records(&out).len(), out.len());
         }
-        ["check", batches, answers, result] => {
+        ["check", batches, answers, sections] => {
             let (batches, answers) = (fs::read(batches)?, fs::read(answers)?);
             let (good, text) = check(&records(&batches), &records(&answers));
-            fs::write(result, &text)?;
-            print!("{text}");
+            fs::write(sections, text)?;
             if !good {
                 std::process::exit(1);
             }
         }
-        _ => return Err("make FIXED BATCHES, or check BATCHES ANSWERS RESULT".into()),
+        _ => return Err("make FIXED BATCHES, or check BATCHES ANSWERS SECTIONS".into()),
     }
     Ok(())
 }
