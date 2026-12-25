@@ -27,13 +27,14 @@ as what is meant to be shown, and do not depend on this library.
 
 ### Not covered
 
-A message in the first two rows is refused as `NotCovered`, never as malformed. The rest is not recognised
+A message in the first three rows is refused as `NotCovered`, never as malformed. The rest is not recognised
 at all.
 
 | Not covered | What it is | Plan |
 | --- | --- | --- |
-| Frame (5), Fragment (6), Join (7), OAM (0) | What carries data once a session is open; joining a multicast group; maintenance | Frame and Fragment next |
-| Interest, ResponseFinal, Response, Request, Push, Declare, OAM (25 to 31) | Network messages, inside a Frame, or bare on a low-latency link | After Frame |
+| Frame (5), Fragment (6) | What carries data once a session is open | Next |
+| Interest, ResponseFinal, Response, Request, Push, Declare, OAM (25 to 31) | Network messages, inside a Frame, or bare on a low-latency link | As soon as Frame reads |
+| Join (7), OAM (0) | Joining a multicast group; maintenance | Later |
 | Put, Del, Query, Reply, Err | What a network message carries | After the network messages |
 | Scout, Hello | Finding nodes, outside any session. **They share the numbers 1 and 2 with Init and Open**, and only the socket a message came by tells them apart, so never hand one to this reader | Later |
 | What is inside an extension: authentication, multilink, shared memory, region names | Given as bytes or a number, unread | Later |
@@ -86,7 +87,8 @@ identifiers, is understood to work. That crate has not been read; running upstre
   whether this port is right, and `zenoh-codec` whether it is faithful. Both are fetched at their pins and
   neither is part of this repository. Each will be given the same messages, good and damaged, and every
   disagreement listed with what upstream's layout says of it. They come from one project, so a mistake in
-  the layout they share would pass both.
+  the layout they share would pass both. The Python package `eclipse-zenoh` runs the Rust crates, so it is no
+  judge, and only something to compare speed with.
 
 ## Claims to prove
 
