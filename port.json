@@ -24,7 +24,10 @@
  },
  "exports": {
   "module": "cinch-zenoh.cinch",
-  "cases": "conformance/routes"
+  "cases": "conformance/routes",
+  "bounded": {
+   "normalize": "it refuses a batch that would be longer than 65535 bytes, the longest Zenoh's 16-bit length can say; the longest input found that comes to one is 415055 bytes, and is among the cases"
+  }
  },
  "steps": {
   "test": {

@@ -30,12 +30,17 @@ BAD = (('id-cut-short', '0109312030ff', 1), ('length-past-end', '420a00fffffffff
 # name, the start of a stream, the bytes its first batch takes
 NEED = (('nothing', '', 2), ('half-a-length', '04', 2), ('length', '0401', 258 + 4), ('whole', '02000404ff', 4), ('longest', 'ffff', 65537))
 
-# name, input, what `normalize` writes: a million bytes of the smallest items, which a reader that kept stack
-# for each one could not finish on a Rust thread's
+# name, input: a million bytes of the smallest items, which a reader that kept stack for each one could not
+# finish on a Rust thread's. `normalize` refuses them, since no batch of Zenoh's is longer than 65535 bytes.
 MANY = 1_000_000
-LONG = (('many-keep-alives', b'\x04' * MANY, b'\x04' * MANY), ('many-closes', b'\x23\x07' * (MANY // 2), b'\x23\x07' * (MANY // 2)),
-        ('many-reserved-flags', b'\x64' * MANY, b'\x04' * MANY),
-        ('many-extensions', b'\x84' + b'\x85' * (MANY - 2) + b'\x05', b'\x84' + b'\x85' * (MANY - 2) + b'\x05'))
+LONG = (('many-keep-alives', b'\x04' * MANY), ('many-closes', b'\x23\x07' * (MANY // 2)),
+        ('many-reserved-flags', b'\x64' * MANY), ('many-extensions', b'\x84' + b'\x85' * (MANY - 2) + b'\x05'))
+
+# name, input, what `normalize` writes: the longest batch, and one byte more; and the longest input found that
+# comes to that batch, each of its integers written in nine bytes for a value that takes one
+PADDED = b'\x22' + (b'\x80' * 8 + b'\x00') * 2
+FULL = (('full-keep-alives', b'\x04' * 65535, b'\x04' * 65535), ('one-past-full', b'\x04' * 65536, None),
+        ('full-from-padded', PADDED * 21845, b'\x22\x00\x00' * 21845))
 
 
 def parts(data):
@@ -97,7 +102,7 @@ def main():
         cases.append({'name': f'{export}/{name}', 'export': export, 'args': [arg], **answer})
 
     OUT.mkdir(parents=True, exist_ok=True)
-    for name, sent, short in (*GOOD, *LONG):
+    for name, sent, short in (*GOOD, *(x for x in FULL if x[2])):
         given, want = (x if isinstance(x, bytes) else bytes.fromhex(x) for x in (sent, short))
         if parts(given) != parts(want):
             raise SystemExit(f'{name}: the two forms do not say the same')
@@ -106,6 +111,12 @@ def main():
     for name, data, code in BAD:
         for export in ('validate', 'normalize'):
             add(name, export, data, {'error': code})
+    for name, sent in LONG:
+        parts(sent)
+        add(name, 'validate', sent, {'accepted': True})
+        add(name, 'normalize', sent, {'error': 8})
+    add('one-past-full', 'validate', FULL[1][1], {'accepted': True})
+    add('one-past-full', 'normalize', FULL[1][1], {'error': 8})
     add('many-then-cut-short', 'validate', LONG[0][1] + b'\x84', {'error': 1})
     add('many-then-cut-short', 'normalize', LONG[0][1] + b'\x84', {'error': 1})
     add('many-batches', 'stream_batch_len', b'\x01\x00\x04' * (MANY // 3), {'returns': 3})
