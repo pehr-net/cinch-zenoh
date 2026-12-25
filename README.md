@@ -15,9 +15,13 @@ As of 2026-12-25 the reader and the writer build with Stage 3, Cinch's self-host
 in one call does not end a caller's process whose stack is 2 MiB. Proved, over the whole of the reader and
 the writer: every byte access is in bounds, no input reaches a trap, and every loop ends; and that an
 integer written reads back as itself. Running out of memory or stack is outside these claims, and whole
-messages reading back as written is tested, not proved. **It has not been compared with another
-implementation.** The bytes in the tests and the cases were worked out by hand from upstream's source, so a
-misreading of it could be in both. Do not depend on this library yet.
+messages reading back as written is tested, not proved.
+
+Zenoh's own codec (the `zenoh-codec` crate 1.10.2) read the same 240,034 batches and agreed on every one: it
+accepts and refuses the same ones, and reads the same messages from what this library writes again
+(`conformance/result.json`). **No implementation written apart from it has judged this library yet**, and
+this library follows that crate's source, so it shows that the port is faithful, not that the crate is right.
+Do not depend on this library yet.
 
 ## Scope
 
@@ -67,7 +71,7 @@ message has no place for one, an identifier ending in 0, more than 65535 bytes.
 
 ## Where it differs from others
 
-Read from the two sources at their pins; neither has been run beside this library yet.
+Read from the two sources at their pins. zenoh-codec has been run beside this library; zenoh-pico has not.
 
 | Input | Here | zenoh 1.10.2 (Rust) | zenoh-pico 1.10.2 (C) |
 | --- | --- | --- | --- |
@@ -79,20 +83,21 @@ Read from the two sources at their pins; neither has been run beside this librar
 | The patch version, above 255 | Kept whole | Cut to 8 bits | Cut to 8 bits |
 | A lease in milliseconds that is whole seconds | Written as it is | Written in seconds | Written as it is |
 
-That zeros at an identifier's end are no part of it is how the `uhlc` crate, which upstream uses for
-identifiers, is understood to work. That crate has not been read; running upstream will settle it.
+Zeros at an identifier's end are no part of it: zenoh-codec reads `ff 00` as the identifier this library does.
 
 ## Checks
 
 - `tests/session.cinch`: each message's bytes by hand from upstream's layouts, each refusal by its code,
   integers at both edges of every length, and messages built, written and compared.
 - `conformance/routes/`: the cases both packages are called with, written by `conformance/route-cases.py`.
-- **Next: a judge.** zenoh-pico is written by hand in C and shares no code with the Rust crates, so it can say
-  whether this port is right, and `zenoh-codec` whether it is faithful. Both are fetched at their pins and
-  neither is part of this repository. Each will be given the same messages, good and damaged, and every
-  disagreement listed with what upstream's layout says of it. They come from one project, so a mistake in
-  the layout they share would pass both. The Python package `eclipse-zenoh` runs the Rust crates, so it is no
-  judge, and only something to compare speed with.
+- `run.py conformance`: this library against `zenoh-codec`, over the cases above, batches of the crate's own
+  random messages, the same with one byte changed, added, taken out or cut off, and 200,000 of random bytes
+  that begin as a session message does. **Not compared:** the reason for a refusal, except "not read here"; an
+  extension that crate does not know, which it drops; and the bits of a frame number above the 32 it keeps.
+- **Next: a second judge.** zenoh-pico is written by hand in C and shares no code with the Rust crates, so it can
+  say whether the layout was read rightly. Both come from one project, so a mistake in the layout they share
+  would pass both. The Python package `eclipse-zenoh` runs the Rust crates, so it is no judge, and only
+  something to compare speed with.
 
 ## Claims proved
 

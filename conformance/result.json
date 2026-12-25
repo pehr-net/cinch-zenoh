@@ -1,0 +1,25 @@
+{
+ "suite": "zenoh-codec 1.10.2, Zenoh's own reader and writer, over fixed and random batches",
+ "passed": 240034,
+ "total": 240034,
+ "date": "2026-12-25",
+ "port_commit": "4a192cf06",
+ "sections": {
+  "accepted": {
+   "passed": 32070,
+   "total": 32070
+  },
+  "accepted, too long to write": {
+   "passed": 5,
+   "total": 5
+  },
+  "not read here": {
+   "passed": 65875,
+   "total": 65875
+  },
+  "refused": {
+   "passed": 142084,
+   "total": 142084
+  }
+ }
+}
