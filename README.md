@@ -102,7 +102,7 @@ Zeros at an identifier's end are no part of it: zenoh-codec reads `ff 00` as the
 - **Not compared, and counted as skipped:** batches that hold a kind this library does not read; for zenoh-pico,
   a batch from its first Close with extensions, which it does not read, and a batch it takes and this library
   refuses, for a role of 3, an identifier of zeros, a reserved extension body or a cookie above 65535 bytes. The
-  Rust crate refuses every one of those too. The reason for any other refusal is not compared.
+  Rust crate refuses the batches of that last sort too, and reads the Closes as this library does. The reason for any other refusal is not compared.
 - Both judges come from one project, so a mistake in the layout they share would pass both. The Python package
   `eclipse-zenoh` runs the Rust crates, so it is no judge, and only something to compare speed with.
 
