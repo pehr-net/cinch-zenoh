@@ -50,10 +50,13 @@ same name h = becomes name h h
 -- | `m` is refused by the writer with number `n`.
 unwritable: String -> Message -> I64 -> Outcome
 unwritable name m n =
-  let got = case write-message m of
-    Ok _ -> 0
-    Err e -> error-code e in
-  outcome (string/concat "not written: " name) (Cons (expect-i64 "write-message" got n) Nil)
+  outcome (string/concat "not written: " name) (Cons (expect-i64 "write-message" (write-code m) n) Nil)
+
+-- | What `write-message` says of `m`: 0, or the refusal's number.
+write-code: Message -> I64
+write-code m = case write-message m of
+  Ok _ -> 0
+  Err e -> error-code e
 
 -- Integers --------------------------------------------------------------------------
 

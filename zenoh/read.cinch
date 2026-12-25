@@ -145,10 +145,14 @@ extensions-from b c k acc =
       let kind = bit-and-i64 (wrapping-shr-i64 h 5) 3 in
       let _ = if kind == 3 then refuse c ReservedBody else () in
       let _ = if eq-i64 (bit-and-i64 h 16) 16 then refuse c MandatoryExtension else () in
-      let body = if kind == 1 then Number (read-zint b c)
-        else if kind == 2 then Buffer (take-span b c (read-zint b c))
-        else Empty in
-      let e = Ext { eheader = bit-and-i64 h 127, ebody = body } in
+      let e = Ext { eheader = bit-and-i64 h 127, ebody = body-of b c kind } in
       if not (fine c) then acc
         else if h < 128 then Cons e acc
         else extensions-from b c (k - 1) (Cons e acc)
+
+-- | An extension's body, `kind` being the two bits of its header that say which.
+body-of: Bytes -> Bytes -> I64 -> Body
+body-of b c kind =
+  if kind == 1 then Number (read-zint b c)
+    else if kind == 2 then Buffer (take-span b c (read-zint b c))
+    else Empty

@@ -114,20 +114,23 @@ check-exts c es = case es of
   Nil -> ()
   Cons e rest ->
     let h = e.eheader in
-    let body = bit-and-i64 h 96 in
     let _ = need c (0 <= h && h <= 127) in
     let _ = if eq-i64 (bit-and-i64 h 16) 16 then refuse c MandatoryExtension else () in
     let _ = count c 1 in
-    let _ = case e.ebody of
-      Empty -> need c (body == 0)
-      Number v ->
-        let _ = need c (body == 32) in
-        count c (zint-size v)
-      Buffer s ->
-        let _ = need c (body == 64) in
-        let _ = count c (zint-size s.slen) in
-        count-span c s in
+    let _ = check-body c (bit-and-i64 h 96) e.ebody in
     check-exts c rest
+
+-- | An extension's body, of the kind its header's bits say, `kind`.
+check-body: Bytes -> I64 -> Body -> Unit
+check-body c kind x = case x of
+  Empty -> need c (kind == 0)
+  Number v ->
+    let _ = need c (kind == 32) in
+    count c (zint-size v)
+  Buffer s ->
+    let _ = need c (kind == 64) in
+    let _ = count c (zint-size s.slen) in
+    count-span c s
 
 -- | A span's bytes, when its buffer holds them.
 count-span: Bytes -> Span -> Unit
