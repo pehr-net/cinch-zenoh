@@ -23,6 +23,12 @@ disagrees where the two can be compared (`conformance/result.json`): Zenoh's own
 zenoh-pico is laxer, and takes messages that this library and the Rust crate refuse; "Where it differs from
 others" lists them. Do not depend on this library yet.
 
+**Known fault: `stream_batch_len` copies everything it is given to read two bytes.** Called once for each batch on one
+large buffer of short batches, it costs far more than the buffer's size: walking 1 MiB of 3-byte batches would
+copy some 180 GB in all (calculated, not timed). A sender can bring this about, so until it is repaired, pass only the
+first two bytes of the batch, or as many as have come: `stream_batch_len(received[at:at + 2])` in Python,
+`stream_batch_len(&received[at..received.len().min(at + 2)])` in Rust, `at` being where the batch begins. The answer is the same. A program in Cinch, which calls `batch-need`, is not affected.
+
 ## Scope
 
 | Message | Number | What it is for | State |
