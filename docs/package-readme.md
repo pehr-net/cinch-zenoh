@@ -39,6 +39,12 @@ The same functions with the same `code` in `Error`.
   batch hold its length. It says how many bytes must have come for the first batch to be whole,
   those two included, and 2 until those two are there. It refuses nothing.
 
+**Known fault: `stream_batch_len` copies everything it is given to read two bytes.** Called once for each batch on one
+large buffer of short batches, it costs far more than the buffer's size: walking 1 MiB of 3-byte batches would
+copy some 180 GB in all (calculated, not timed). A sender can bring this about, so until it is repaired, pass only the
+first two bytes of the batch: `stream_batch_len(received[at:at + 2])` in Python, `stream_batch_len(&received[at..at + 2])` in Rust.
+The answer is the same. A program in Cinch, which calls `batch-need`, is not affected.
+
 ## Codes
 
 | code | why the call was refused |
